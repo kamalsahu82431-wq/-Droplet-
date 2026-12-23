@@ -1,0 +1,293 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted administrator roster document keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID matching document ID." },
+        "email": { "type": "string", "description": "Verified administrator email address." },
+        "displayName": { "type": "string", "description": "Administrator display name." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "email", "displayName", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user account and RBAC metadata.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "description": "Firebase Auth UID owning this profile." },
+        "displayName": { "type": "string", "description": "Full name of the user." },
+        "email": { "type": "string", "description": "Verified Google account email." },
+        "phone": { "type": "string", "description": "Optional Indian mobile number." },
+        "role": { "type": "string", "enum": ["ADMIN", "STAFF", "CUSTOMER", "PLANT_OPERATOR"] },
+        "branchId": { "type": "string", "description": "Assigned branch identifier." },
+        "active": { "type": "boolean", "description": "Whether account is active." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": ["ownerId", "displayName", "email", "role", "branchId", "active", "createdAt", "updatedAt"]
+    },
+    "Branch": {
+      "title": "Branch",
+      "description": "Srajan Mineral Water plant or distribution branch.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "code": { "type": "string" },
+        "name": { "type": "string" },
+        "nameHi": { "type": "string" },
+        "city": { "type": "string" },
+        "state": { "type": "string" },
+        "address": { "type": "string" },
+        "phone": { "type": "string" },
+        "timezone": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "code", "name", "nameHi", "city", "state", "address", "phone", "timezone", "active", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Configurable Droplet mineral water SKU.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "branchId": { "type": "string" },
+        "sku": { "type": "string" },
+        "name": { "type": "string" },
+        "nameHi": { "type": "string" },
+        "category": { "type": "string", "enum": ["CAN_20L", "BOTTLE_200ML", "BOTTLE_500ML", "BOTTLE_1L", "POUCH", "OTHER"] },
+        "unitLabel": { "type": "string" },
+        "priceInr": { "type": "number" },
+        "depositInr": { "type": "number" },
+        "packSize": { "type": "integer" },
+        "returnable": { "type": "boolean" },
+        "stockQty": { "type": "integer" },
+        "lowStockThreshold": { "type": "integer" },
+        "description": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "branchId", "sku", "name", "nameHi", "category", "unitLabel", "priceInr", "depositInr", "packSize", "returnable", "stockQty", "lowStockThreshold", "active", "createdAt", "updatedAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Customer directory record with PII, outstanding balance, and empty can tracking.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "branchId": { "type": "string" },
+        "name": { "type": "string" },
+        "phone": { "type": "string" },
+        "address": { "type": "string" },
+        "area": { "type": "string" },
+        "customerType": { "type": "string", "enum": ["HOUSEHOLD", "SHOP", "OFFICE", "EVENT"] },
+        "outstandingBalanceInr": { "type": "number" },
+        "emptyCansHeld": { "type": "integer" },
+        "monthlyBilling": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "branchId", "name", "phone", "address", "area", "customerType", "outstandingBalanceInr", "emptyCansHeld", "monthlyBilling", "active", "createdAt", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer water supply order linked to branch, customer, and product.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "branchId": { "type": "string" },
+        "orderNumber": { "type": "string" },
+        "customerId": { "type": "string" },
+        "customerName": { "type": "string" },
+        "productId": { "type": "string" },
+        "productNameHi": { "type": "string" },
+        "quantity": { "type": "integer" },
+        "unitPriceInr": { "type": "number" },
+        "totalAmountInr": { "type": "number" },
+        "paymentMode": { "type": "string", "enum": ["COD", "UPI", "BANK_TRANSFER", "CREDIT"] },
+        "paymentStatus": { "type": "string", "enum": ["PENDING", "PAID", "PARTIAL"] },
+        "status": { "type": "string", "enum": ["PLACED", "ASSIGNED", "OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED"] },
+        "deliveryNote": { "type": "string" },
+        "assignedStaffName": { "type": "string" },
+        "emptyCansReturned": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "branchId", "orderNumber", "customerId", "customerName", "productId", "productNameHi", "quantity", "unitPriceInr", "totalAmountInr", "paymentMode", "paymentStatus", "status", "emptyCansReturned", "createdAt", "updatedAt"]
+    },
+    "InventoryItem": {
+      "title": "InventoryItem",
+      "description": "Plant stock item for raw materials, bottles, caps, pouch rolls, and empty cans.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "branchId": { "type": "string" },
+        "name": { "type": "string" },
+        "nameHi": { "type": "string" },
+        "itemType": { "type": "string", "enum": ["RAW_MATERIAL", "BOTTLE", "CAP", "POUCH_ROLL", "EMPTY_CAN", "FINISHED_GOOD"] },
+        "unit": { "type": "string" },
+        "quantity": { "type": "integer" },
+        "lowStockThreshold": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "branchId", "name", "nameHi", "itemType", "unit", "quantity", "lowStockThreshold", "createdAt", "updatedAt"]
+    },
+    "FinancialTransaction": {
+      "title": "FinancialTransaction",
+      "description": "Immutable accounting ledger entry with idempotency key.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "branchId": { "type": "string" },
+        "txnType": { "type": "string", "enum": ["SALE", "EXPENSE", "SUPPLIER_PAYMENT", "COLLECTION", "REFUND"] },
+        "amountInr": { "type": "number" },
+        "paymentMode": { "type": "string", "enum": ["CASH", "UPI", "BANK_TRANSFER", "CREDIT"] },
+        "referenceId": { "type": "string" },
+        "idempotencyKey": { "type": "string" },
+        "description": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "branchId", "txnType", "amountInr", "paymentMode", "referenceId", "idempotencyKey", "description", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable security and operational audit trail.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string" },
+        "actorEmail": { "type": "string" },
+        "branchId": { "type": "string" },
+        "action": { "type": "string" },
+        "targetCollection": { "type": "string" },
+        "targetId": { "type": "string" },
+        "summary": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorEmail", "branchId", "action", "targetCollection", "targetId", "summary", "createdAt"]
+    },
+    "AiMessage": {
+      "title": "AiMessage",
+      "description": "Per-user isolated AI Business Manager chat message.",
+      "type": "object",
+      "properties": {
+        "role": { "type": "string", "enum": ["user", "assistant"] },
+        "text": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["role", "text", "createdAt"]
+    },
+    "DeliveryStaff": {
+      "title": "DeliveryStaff",
+      "description": "Delivery staff roster with salted SHA-256 4-digit PIN verification.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "branchId": { "type": "string" },
+        "name": { "type": "string" },
+        "phone": { "type": "string" },
+        "vehicleNumber": { "type": "string" },
+        "pinHash": { "type": "string" },
+        "pinSalt": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "branchId", "name", "phone", "vehicleNumber", "pinHash", "pinSalt", "active", "createdAt", "updatedAt"]
+    },
+    "ProductionLog": {
+      "title": "ProductionLog",
+      "description": "Immutable daily plant production and wastage batch log.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "branchId": { "type": "string" },
+        "productId": { "type": "string" },
+        "productNameHi": { "type": "string" },
+        "producedQty": { "type": "integer" },
+        "wastageQty": { "type": "integer" },
+        "batchCode": { "type": "string" },
+        "note": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "branchId", "productId", "productNameHi", "producedQty", "wastageQty", "batchCode", "createdAt"]
+    },
+    "CustomerRequest": {
+      "title": "CustomerRequest",
+      "description": "Isolated customer water order inquiry saved per user.",
+      "type": "object",
+      "properties": {
+        "customerName": { "type": "string" },
+        "phone": { "type": "string" },
+        "productNameHi": { "type": "string" },
+        "quantity": { "type": "integer" },
+        "address": { "type": "string" },
+        "paymentPreference": { "type": "string", "enum": ["COD", "UPI"] },
+        "status": { "type": "string", "enum": ["REQUESTED", "CONFIRMED", "CANCELLED"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["customerName", "phone", "productNameHi", "quantity", "address", "paymentPreference", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted administrator roster documents."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profiles and RBAC role metadata isolated per user."
+    },
+    "/branches/{branchId}": {
+      "schema": { "$ref": "#/entities/Branch" },
+      "description": "Multi-branch definitions starting with Dhuma main plant."
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Configurable Droplet water SKUs and pricing."
+    },
+    "/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Customer directory, balances, and empty can ledger (PII protected)."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Customer water supply orders and lifecycle tracking."
+    },
+    "/inventory/{itemId}": {
+      "schema": { "$ref": "#/entities/InventoryItem" },
+      "description": "Plant raw material, bottles, caps, pouches, and empty-can stock."
+    },
+    "/delivery_staff/{staffId}": {
+      "schema": { "$ref": "#/entities/DeliveryStaff" },
+      "description": "Delivery staff accounts with hashed 4-digit PIN."
+    },
+    "/production_logs/{logId}": {
+      "schema": { "$ref": "#/entities/ProductionLog" },
+      "description": "Immutable daily production and wastage logs."
+    },
+    "/transactions/{txnId}": {
+      "schema": { "$ref": "#/entities/FinancialTransaction" },
+      "description": "Immutable financial transaction ledger."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable system audit trail."
+    },
+    "/ai_chats/{userId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/AiMessage" },
+      "description": "Private AI Business Manager conversation history per user."
+    },
+    "/customer_requests/{userId}/items/{reqId}": {
+      "schema": { "$ref": "#/entities/CustomerRequest" },
+      "description": "Private customer water order requests per user."
+    }
+  }
+}

@@ -1,0 +1,22 @@
+<resources>
+    <string name="app_name">Droplet ERP</string>
+    <string name="brand_company">सृजन मिनरल वाटर, धूमा</string>
+    <string name="brand_tagline">Refreshing every moment · हर पल ताज़गी</string>
+    <string name="nav_dashboard">डैशबोर्ड</string>
+    <string name="nav_home">होम</string>
+    <string name="nav_orders">ऑर्डर</string>
+    <string name="nav_delivery">डिलीवरी</string>
+    <string name="nav_plant">प्लांट</string>
+    <string name="nav_accounting">खाता</string>
+    <string name="nav_products">उत्पाद</string>
+    <string name="nav_operations">ऑर्डर व ग्राहक</string>
+    <string name="nav_ai">AI सहायक</string>
+    <string name="action_sign_in_google">Google से लॉग इन करें</string>
+    <string name="action_sign_out">लॉग आउट</string>
+    <string name="action_retry">पुनः प्रयास करें</string>
+    <string name="action_save">सहेजें</string>
+    <string name="action_cancel">रद्द करें</string>
+    <string name="cd_droplet_logo">Droplet लोगो</string>
+    <string name="cd_hero_banner">सृजन मिनरल वाटर बैनर</string>
+    <string name="cd_theme_toggle">थीम बदलें</string>
+</resources>
