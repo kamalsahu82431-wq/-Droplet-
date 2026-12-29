@@ -13,6 +13,7 @@ private val Context.dropletDataStore by preferencesDataStore(name = "droplet_pre
 class ThemePreferences(private val context: Context) {
     private val darkModeKey = booleanPreferencesKey("dark_mode_enabled")
     private val activeBranchKey = stringPreferencesKey("active_branch_id")
+    private val languageCodeKey = stringPreferencesKey("language_code")
 
     val isDarkMode: Flow<Boolean> = context.dropletDataStore.data.map { prefs ->
         prefs[darkModeKey] ?: false
@@ -20,6 +21,11 @@ class ThemePreferences(private val context: Context) {
 
     val activeBranchId: Flow<String> = context.dropletDataStore.data.map { prefs ->
         prefs[activeBranchKey] ?: DEFAULT_BRANCH_ID
+    }
+
+    val languageCode: Flow<String> = context.dropletDataStore.data.map { prefs ->
+        val raw = prefs[languageCodeKey]
+        if (raw == "en") "en" else "hi"
     }
 
     suspend fun setDarkMode(enabled: Boolean) {
@@ -31,6 +37,13 @@ class ThemePreferences(private val context: Context) {
     suspend fun setActiveBranchId(branchId: String) {
         context.dropletDataStore.edit { prefs ->
             prefs[activeBranchKey] = branchId
+        }
+    }
+
+    suspend fun setLanguageCode(code: String) {
+        val safeCode = if (code == "en") "en" else "hi"
+        context.dropletDataStore.edit { prefs ->
+            prefs[languageCodeKey] = safeCode
         }
     }
 

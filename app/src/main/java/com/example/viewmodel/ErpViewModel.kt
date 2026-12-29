@@ -1,5 +1,6 @@
 package com.example.viewmodel
 
+import android.content.Context
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -28,6 +29,7 @@ import com.example.data.model.UserProfile
 import com.example.data.model.UserRole
 import com.example.data.repository.AiBusinessManager
 import com.example.data.repository.DropletRepository
+import com.example.util.BackupExporter
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
@@ -153,6 +155,9 @@ class ErpViewModel(
                 onSuccess = { UiState.Success(it) },
                 onFailure = { UiState.Error(it.message ?: "प्रोफ़ाइल लोड नहीं हो सकी।") }
             )
+            if (isAdmin) {
+                repository.ensureSuperAdminRecord(currentUserId, userEmail)
+            }
         }
     }
 
@@ -208,6 +213,9 @@ class ErpViewModel(
     fun addDeliveryStaff(name: String, phone: String, vehicleNumber: String, pin: String) =
         runMutation("डिलीवरी स्टाफ सुरक्षित 4-अंक PIN के साथ जोड़ा गया।") { repository.addDeliveryStaff(name, phone, vehicleNumber, pin) }
 
+    fun resetStaffPin(staff: DeliveryStaff, newPin: String) =
+        runMutation("${staff.name} का नया 4-अंक PIN सेट हो गया।") { repository.resetDeliveryStaffPin(staff, newPin) }
+
     fun verifyStaffPin(staff: DeliveryStaff, pin: String): Boolean = repository.verifyStaffPin(staff, pin)
 
     fun createOrder(
@@ -247,6 +255,25 @@ class ErpViewModel(
         runMutation("आपका पानी ऑर्डर अनुरोध दर्ज हो गया है!") {
             repository.submitCustomerRequest(currentUserId, name, phone, productNameHi, quantity, address, paymentPreference)
         }
+
+    fun cancelCustomerRequest(reqId: String) =
+        runMutation("ऑर्डर अनुरोध रद्द किया गया।") {
+            repository.cancelCustomerRequest(currentUserId, reqId)
+        }
+
+    fun exportBackupJson(context: Context): Result<Unit> {
+        return BackupExporter.exportAndShare(
+            context = context,
+            branches = (branchesState.value as? UiState.Success)?.data.orEmpty(),
+            products = (productsState.value as? UiState.Success)?.data.orEmpty(),
+            customers = (customersState.value as? UiState.Success)?.data.orEmpty(),
+            orders = (ordersState.value as? UiState.Success)?.data.orEmpty(),
+            inventory = (inventoryState.value as? UiState.Success)?.data.orEmpty(),
+            staff = (staffState.value as? UiState.Success)?.data.orEmpty(),
+            productionLogs = (productionState.value as? UiState.Success)?.data.orEmpty(),
+            transactions = (transactionsState.value as? UiState.Success)?.data.orEmpty()
+        )
+    }
 
     fun askAiManager(question: String) {
         val trimmed = question.trim()

@@ -30,9 +30,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Badge
+import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.LocalShipping
+import androidx.compose.material.icons.rounded.LockReset
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.PendingActions
 import androidx.compose.material.icons.rounded.PersonAdd
@@ -118,6 +120,7 @@ fun DeliveryScreen(viewModel: ErpViewModel) {
     var deliverTarget by remember { mutableStateOf<Order?>(null) }
     var showAddStaffDialog by remember { mutableStateOf(false) }
     var verifyPinTarget by remember { mutableStateOf<DeliveryStaff?>(null) }
+    var resetPinTarget by remember { mutableStateOf<DeliveryStaff?>(null) }
 
     val orders = (ordersState as? UiState.Success)?.data.orEmpty()
     val customers = (customersState as? UiState.Success)?.data.orEmpty()
@@ -239,6 +242,13 @@ fun DeliveryScreen(viewModel: ErpViewModel) {
                                             ).joinToString(", ")
                                             val intent = Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=${Uri.encode(query)}"))
                                             runCatching { context.startActivity(intent) }
+                                        },
+                                        onCallCustomer = {
+                                            val phone = customersById[order.customerId]?.phone.orEmpty()
+                                            if (phone.isNotBlank()) {
+                                                val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone"))
+                                                runCatching { context.startActivity(dialIntent) }
+                                            }
                                         }
                                     )
                                 }
@@ -332,7 +342,8 @@ fun DeliveryScreen(viewModel: ErpViewModel) {
                                     deliveredCount = staffDelivered,
                                     pendingCount = staffPending,
                                     cashCollectedInr = staffCash,
-                                    onVerifyPinClick = { verifyPinTarget = staff }
+                                    onVerifyPinClick = { verifyPinTarget = staff },
+                                    onResetPinClick = { resetPinTarget = staff }
                                 )
                             }
                         }
@@ -394,6 +405,17 @@ fun DeliveryScreen(viewModel: ErpViewModel) {
             onVerify = { pin -> viewModel.verifyStaffPin(staff, pin) }
         )
     }
+
+    resetPinTarget?.let { staff ->
+        ResetStaffPinDialog(
+            staff = staff,
+            onDismiss = { resetPinTarget = null },
+            onReset = { newPin ->
+                viewModel.resetStaffPin(staff, newPin)
+                resetPinTarget = null
+            }
+        )
+    }
 }
 
 @Composable
@@ -404,7 +426,8 @@ private fun DeliveryOrderCard(
     onAssignClick: () -> Unit,
     onStartDispatch: () -> Unit,
     onCompleteClick: () -> Unit,
-    onNavigateMaps: () -> Unit
+    onNavigateMaps: () -> Unit,
+    onCallCustomer: () -> Unit
 ) {
     val status = OrderStatus.fromRaw(order.status)
     val payMode = PaymentMode.fromRaw(order.paymentMode)
@@ -479,13 +502,24 @@ private fun DeliveryOrderCard(
                     Spacer(Modifier.width(4.dp))
                     Text("मैप", maxLines = 1)
                 }
+                if (!customer?.phone.isNullOrBlank()) {
+                    OutlinedButton(
+                        onClick = onCallCustomer,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f).testTag("delivery_call_${order.id}")
+                    ) {
+                        Icon(Icons.Rounded.Call, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("कॉल", maxLines = 1)
+                    }
+                }
                 OutlinedButton(
                     onClick = onAssignClick,
                     enabled = !isBusy,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.weight(1f).testTag("delivery_assign_${order.id}")
                 ) {
-                    Text(if (order.assignedStaffName.isBlank()) "स्टाफ चुनें" else "बदलें", maxLines = 1)
+                    Text(if (order.assignedStaffName.isBlank()) "स्टाफ" else "बदलें", maxLines = 1)
                 }
             }
             Row(
@@ -552,7 +586,8 @@ private fun DeliveryStaffCard(
     deliveredCount: Int,
     pendingCount: Int,
     cashCollectedInr: Double,
-    onVerifyPinClick: () -> Unit
+    onVerifyPinClick: () -> Unit,
+    onResetPinClick: () -> Unit
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -607,14 +642,25 @@ private fun DeliveryStaffCard(
                 }
             }
 
-            OutlinedButton(
-                onClick = onVerifyPinClick,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth().testTag("verify_pin_${staff.id}")
-            ) {
-                Icon(Icons.Rounded.Pin, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("4-अंक PIN सत्यापित करें")
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = onVerifyPinClick,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1f).testTag("verify_pin_${staff.id}")
+                ) {
+                    Icon(Icons.Rounded.Pin, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("PIN जांचें", maxLines = 1)
+                }
+                OutlinedButton(
+                    onClick = onResetPinClick,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1f).testTag("reset_pin_${staff.id}")
+                ) {
+                    Icon(Icons.Rounded.LockReset, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("PIN रीसेट", maxLines = 1)
+                }
             }
         }
     }
@@ -875,5 +921,56 @@ private fun VerifyStaffPinDialog(
             ) { Text("सत्यापित करें") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("बंद करें") } }
+    )
+}
+
+@Composable
+private fun ResetStaffPinDialog(
+    staff: DeliveryStaff,
+    onDismiss: () -> Unit,
+    onReset: (String) -> Unit
+) {
+    var newPin by remember { mutableStateOf("") }
+    var err by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("${staff.name} — नया PIN सेट करें") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "सुरक्षा के लिए नया PIN salted SHA-256 हैश के रूप में सहेजा जाएगा।",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = newPin,
+                    onValueChange = {
+                        newPin = it.filter(Char::isDigit).take(4)
+                        err = null
+                    },
+                    label = { Text("नया 4-अंक PIN") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                err?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (newPin.length != 4) {
+                        err = "कृपया पूरे 4 अंक का नया PIN दर्ज करें।"
+                    } else {
+                        onReset(newPin)
+                    }
+                }
+            ) { Text("PIN रीसेट करें") }
+        },
+        dismissButton = { OutlinedButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } }
     )
 }

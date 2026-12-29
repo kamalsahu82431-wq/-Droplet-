@@ -107,6 +107,27 @@ class AdminPasscodeStore(private val context: Context) {
         return MessageDigest.isEqual(expected, actual)
     }
 
+    suspend fun changeAdminPasscode(oldPass: String, newPass: String): Result<Unit> {
+        val cleanedOld = oldPass.trim()
+        val cleanedNew = newPass.trim()
+        if (cleanedOld.isEmpty()) {
+            return Result.failure(IllegalArgumentException("कृपया वर्तमान पासवर्ड दर्ज करें।"))
+        }
+        if (!verifyAdminPasscode(cleanedOld)) {
+            return Result.failure(IllegalArgumentException("वर्तमान पासवर्ड गलत है।"))
+        }
+        if (cleanedNew.length < 4) {
+            return Result.failure(IllegalArgumentException("नया पासवर्ड कम से कम 4 अक्षर/अंक का होना चाहिए।"))
+        }
+        val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+        val hash = deriveHash(cleanedNew, salt)
+        context.portalDataStore.edit { prefs ->
+            prefs[adminSaltKey] = Base64.encodeToString(salt, Base64.NO_WRAP)
+            prefs[adminHashKey] = Base64.encodeToString(hash, Base64.NO_WRAP)
+        }
+        return Result.success(Unit)
+    }
+
     private fun deriveHash(secret: String, salt: ByteArray): ByteArray {
         val digest = MessageDigest.getInstance("SHA-256")
         digest.update(salt)

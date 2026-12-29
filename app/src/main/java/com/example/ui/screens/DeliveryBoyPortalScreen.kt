@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.LightMode
@@ -338,7 +339,21 @@ fun DeliveryBoyPortalScreen(
                                     ) {
                                         Icon(Icons.Rounded.Map, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text("रास्ता देखें")
+                                        Text("मैप", maxLines = 1)
+                                    }
+                                    if (!cust?.phone.isNullOrBlank()) {
+                                        OutlinedButton(
+                                            onClick = {
+                                                val dial = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${cust!!.phone}"))
+                                                runCatching { context.startActivity(dial) }
+                                            },
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.weight(1f).testTag("driver_call_${order.id}")
+                                        ) {
+                                            Icon(Icons.Rounded.Call, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("कॉल", maxLines = 1)
+                                        }
                                     }
                                     if (status != OrderStatus.OUT_FOR_DELIVERY) {
                                         OutlinedButton(
@@ -347,7 +362,7 @@ fun DeliveryBoyPortalScreen(
                                             shape = RoundedCornerShape(12.dp),
                                             modifier = Modifier.weight(1f)
                                         ) {
-                                            Text("निकल गए")
+                                            Text("निकल गए", maxLines = 1)
                                         }
                                     }
                                 }

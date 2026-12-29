@@ -117,12 +117,17 @@ fun DropletAppRoot() {
     val scope = rememberCoroutineScope()
     val themePrefs = remember { ThemePreferences(context.applicationContext) }
     val isDarkMode by themePrefs.isDarkMode.collectAsStateWithLifecycle(initialValue = false)
+    val languageCode by themePrefs.languageCode.collectAsStateWithLifecycle(initialValue = "hi")
 
     val auth = Firebase.auth
     val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
 
     val toggleTheme: () -> Unit = {
         scope.launch { themePrefs.setDarkMode(!isDarkMode) }
+    }
+
+    val toggleLanguage: () -> Unit = {
+        scope.launch { themePrefs.setLanguageCode(if (languageCode == "en") "hi" else "en") }
     }
 
     DropletTheme(darkTheme = isDarkMode) {
@@ -141,7 +146,9 @@ fun DropletAppRoot() {
                     displayName = user.displayName.orEmpty(),
                     emailVerified = user.isEmailVerified,
                     isDarkMode = isDarkMode,
-                    onToggleTheme = toggleTheme
+                    languageCode = languageCode,
+                    onToggleTheme = toggleTheme,
+                    onToggleLanguage = toggleLanguage
                 )
             }
         }
@@ -155,7 +162,9 @@ private fun AuthenticatedPortalHost(
     displayName: String,
     emailVerified: Boolean,
     isDarkMode: Boolean,
-    onToggleTheme: () -> Unit
+    languageCode: String,
+    onToggleTheme: () -> Unit,
+    onToggleLanguage: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -188,8 +197,12 @@ private fun AuthenticatedPortalHost(
         }
     )
 
-    val staffState by viewModel.staffState.collectAsStateWithLifecycle()
-    val staffList = (staffState as? UiState.Success)?.data.orEmpty()
+    val staffList = if (viewModel.isAdmin) {
+        val staffState by viewModel.staffState.collectAsStateWithLifecycle()
+        (staffState as? UiState.Success)?.data.orEmpty()
+    } else {
+        emptyList()
+    }
 
     val handleSignOut: () -> Unit = {
         scope.launch { portalStore.setPortalMode(PortalMode.CHOOSER) }
@@ -249,7 +262,10 @@ private fun AuthenticatedPortalHost(
             AdminErpScaffold(
                 viewModel = viewModel,
                 isDarkMode = isDarkMode,
+                languageCode = languageCode,
                 onToggleTheme = onToggleTheme,
+                onToggleLanguage = onToggleLanguage,
+                onChangeAdminPasscode = { oldPass, newPass -> portalStore.changeAdminPasscode(oldPass, newPass) },
                 onLockAdmin = handleLockToChooser,
                 onSignOut = handleSignOut
             )
@@ -261,7 +277,10 @@ private fun AuthenticatedPortalHost(
 private fun AdminErpScaffold(
     viewModel: ErpViewModel,
     isDarkMode: Boolean,
+    languageCode: String,
     onToggleTheme: () -> Unit,
+    onToggleLanguage: () -> Unit,
+    onChangeAdminPasscode: suspend (String, String) -> Result<Unit>,
     onLockAdmin: () -> Unit,
     onSignOut: () -> Unit
 ) {
@@ -356,8 +375,11 @@ private fun AdminErpScaffold(
                             DashboardScreen(
                                 viewModel = viewModel,
                                 isDarkMode = isDarkMode,
+                                languageCode = languageCode,
                                 isWideLayout = isWide,
                                 onToggleTheme = onToggleTheme,
+                                onToggleLanguage = onToggleLanguage,
+                                onChangeAdminPasscode = onChangeAdminPasscode,
                                 onLockAdmin = onLockAdmin,
                                 onSignOut = onSignOut,
                                 onNavigateToProducts = { navigateTo(ROUTE_PRODUCTS) },

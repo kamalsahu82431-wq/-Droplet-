@@ -342,9 +342,9 @@ test("Verified Admin: atomic branch + product + customer + order + immutable led
     })
   );
 
-  // Financial transaction is STRICTLY IMMUTABLE
+  // Financial transaction is STRICTLY IMMUTABLE & idempotencyKey == doc ID
   await assertSucceeds(
-    db.collection("transactions").doc("txn-1").set({
+    db.collection("transactions").doc("sale-ord-1-001").set({
       ownerId: ADMIN_UID,
       branchId: "dhuma-main",
       txnType: "SALE",
@@ -356,8 +356,23 @@ test("Verified Admin: atomic branch + product + customer + order + immutable led
       createdAt: created,
     })
   );
-  await assertFails(db.collection("transactions").doc("txn-1").update({ amountInr: 500 }));
-  await assertFails(db.collection("transactions").doc("txn-1").delete());
+  await assertFails(db.collection("transactions").doc("sale-ord-1-001").update({ amountInr: 500 }));
+  await assertFails(db.collection("transactions").doc("sale-ord-1-001").delete());
+  await assertFails(
+    db.collection("transactions").doc("wrong-id").set({
+      ownerId: ADMIN_UID,
+      branchId: "dhuma-main",
+      txnType: "SALE",
+      amountInr: 100,
+      paymentMode: "CASH",
+      referenceId: "ord-1",
+      idempotencyKey: "different-key",
+      description: "Mismatch key test",
+      createdAt: created,
+    })
+  );
+  // Post-delivery tampering blocked
+  await assertFails(db.collection("orders").doc("ord-1").update({ totalAmountInr: 999, quantity: 99, updatedAt: pastDate(100) }));
 
   // Audit log is STRICTLY IMMUTABLE
   await assertSucceeds(
@@ -574,5 +589,34 @@ test("Delivery staff, immutable production logs, and isolated customer requests"
   );
   await assertFails(bobDb.collection("customer_requests").doc(ALICE_UID).collection("items").get());
   await assertSucceeds(adminDb.collection("customer_requests").doc(ALICE_UID).collection("items").get());
+  // Customer cannot self-confirm own request, only cancel
+  await assertFails(
+    aliceDb.collection("customer_requests").doc(ALICE_UID).collection("items").doc("req-1").update({ status: "CONFIRMED" })
+  );
+  await assertSucceeds(
+    aliceDb.collection("customer_requests").doc(ALICE_UID).collection("items").doc("req-1").update({ status: "CANCELLED" })
+  );
+  // Unsafe imageUrl scheme rejected
+  await assertFails(
+    adminDb.collection("products").doc("bad-img").set({
+      ownerId: ADMIN_UID,
+      branchId: "dhuma-main",
+      sku: "DRP-BADIMG",
+      name: "Bad URL",
+      nameHi: "गलत लिंक",
+      category: "OTHER",
+      unitLabel: "पीस",
+      priceInr: 10,
+      depositInr: 0,
+      packSize: 1,
+      returnable: false,
+      stockQty: 1,
+      lowStockThreshold: 1,
+      imageUrl: "javascript:alert(1)",
+      active: true,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
 });
 

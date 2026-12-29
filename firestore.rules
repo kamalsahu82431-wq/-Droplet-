@@ -53,6 +53,8 @@ service cloud.firestore {
       return data.userId is string && isValidId(data.userId) &&
              data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
              data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+             (!('phone' in data) || (data.phone is string && data.phone.size() <= 20)) &&
+             (!('role' in data) || data.role in ['SUPER_ADMIN', 'ADMIN']) &&
              isValidTimestamp(data.createdAt);
     }
 
@@ -98,7 +100,7 @@ service cloud.firestore {
              data.stockQty is int && data.stockQty >= 0 && data.stockQty <= 1000000 &&
              data.lowStockThreshold is int && data.lowStockThreshold >= 0 && data.lowStockThreshold <= 100000 &&
              (!('description' in data) || (data.description is string && data.description.size() <= 500)) &&
-             (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 500)) &&
+             (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 500 && (data.imageUrl == '' || data.imageUrl.matches('^https://.*')))) &&
              data.active is bool &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
@@ -230,11 +232,11 @@ service cloud.firestore {
                        isValidAdminRecord(incoming()) &&
                        incoming().userId == userId &&
                        incoming().keys().hasAll(['userId', 'email', 'displayName', 'createdAt']) &&
-                       incoming().keys().hasOnly(['userId', 'email', 'displayName', 'createdAt']);
+                       incoming().keys().hasOnly(['userId', 'email', 'displayName', 'phone', 'role', 'createdAt']);
       allow update: if isValidAdminRecord(incoming()) && isValidId(userId) && isAdminEmail() &&
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName']);
+                       incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'phone', 'role']);
       allow delete: if isValidId(userId) && isAdminEmail();
     }
 
@@ -263,114 +265,124 @@ service cloud.firestore {
     }
 
     match /branches/{branchId} {
-      allow get: if isValidId(branchId) && isSignedIn() && (isAdminEmail() || existing().ownerId == request.auth.uid);
-      allow list: if isSignedIn() && (isAdminEmail() || resource.data.ownerId == request.auth.uid);
-      allow create: if isValidId(branchId) && isAdminEmail() &&
+      allow get: if isValidId(branchId) && isSignedIn() && (isAdmin() || existing().ownerId == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || resource.data.ownerId == request.auth.uid);
+      allow create: if isValidId(branchId) && isAdmin() &&
                        isValidBranch(incoming()) &&
                        incoming().ownerId == request.auth.uid &&
                        incoming().keys().hasAll(['ownerId', 'code', 'name', 'nameHi', 'city', 'state', 'address', 'phone', 'timezone', 'active', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['ownerId', 'code', 'name', 'nameHi', 'city', 'state', 'address', 'phone', 'timezone', 'active', 'createdAt', 'updatedAt']);
-      allow update: if isValidBranch(incoming()) && isValidId(branchId) && isAdminEmail() &&
+      allow update: if isValidBranch(incoming()) && isValidId(branchId) && isAdmin() &&
                        incoming().ownerId == existing().ownerId &&
                        incoming().createdAt == existing().createdAt &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['code', 'name', 'nameHi', 'city', 'state', 'address', 'phone', 'timezone', 'active', 'updatedAt']);
-      allow delete: if isValidId(branchId) && isAdminEmail();
+      allow delete: if isValidId(branchId) && isAdmin();
     }
 
     match /products/{productId} {
-      allow get: if isValidId(productId) && isSignedIn() && (isAdminEmail() || existing().ownerId == request.auth.uid);
-      allow list: if isSignedIn() && (isAdminEmail() || resource.data.ownerId == request.auth.uid);
-      allow create: if isValidId(productId) && isAdminEmail() &&
+      allow get: if isValidId(productId) && isSignedIn() && (isAdmin() || existing().active == true || existing().ownerId == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || resource.data.active == true || resource.data.ownerId == request.auth.uid);
+      allow create: if isValidId(productId) && isAdmin() &&
                        isValidProduct(incoming()) &&
                        incoming().ownerId == request.auth.uid &&
                        incoming().keys().hasAll(['ownerId', 'branchId', 'sku', 'name', 'nameHi', 'category', 'unitLabel', 'priceInr', 'depositInr', 'packSize', 'returnable', 'stockQty', 'lowStockThreshold', 'active', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['ownerId', 'branchId', 'sku', 'name', 'nameHi', 'category', 'unitLabel', 'priceInr', 'depositInr', 'packSize', 'returnable', 'stockQty', 'lowStockThreshold', 'description', 'imageUrl', 'active', 'createdAt', 'updatedAt']) &&
                        existsAfter(/databases/$(database)/documents/branches/$(incoming().branchId));
-      allow update: if isValidProduct(incoming()) && isValidId(productId) && isAdminEmail() &&
+      allow update: if isValidProduct(incoming()) && isValidId(productId) && isAdmin() &&
                        incoming().ownerId == existing().ownerId &&
                        incoming().branchId == existing().branchId &&
                        incoming().createdAt == existing().createdAt &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['sku', 'name', 'nameHi', 'category', 'unitLabel', 'priceInr', 'depositInr', 'packSize', 'returnable', 'stockQty', 'lowStockThreshold', 'description', 'imageUrl', 'active', 'updatedAt']);
-      allow delete: if isValidId(productId) && isAdminEmail();
+      allow delete: if isValidId(productId) && isAdmin();
     }
 
     match /customers/{customerId} {
-      allow get: if isValidId(customerId) && isSignedIn() && (isAdminEmail() || existing().ownerId == request.auth.uid);
-      allow list: if isSignedIn() && (isAdminEmail() || resource.data.ownerId == request.auth.uid);
-      allow create: if isValidId(customerId) && isAdminEmail() &&
+      allow get: if isValidId(customerId) && isSignedIn() && (isAdmin() || existing().ownerId == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || resource.data.ownerId == request.auth.uid);
+      allow create: if isValidId(customerId) && isAdmin() &&
                        isValidCustomer(incoming()) &&
                        incoming().ownerId == request.auth.uid &&
                        incoming().keys().hasAll(['ownerId', 'branchId', 'name', 'phone', 'address', 'area', 'customerType', 'outstandingBalanceInr', 'emptyCansHeld', 'monthlyBilling', 'active', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['ownerId', 'branchId', 'name', 'phone', 'address', 'area', 'customerType', 'outstandingBalanceInr', 'emptyCansHeld', 'monthlyBilling', 'active', 'createdAt', 'updatedAt']) &&
                        existsAfter(/databases/$(database)/documents/branches/$(incoming().branchId));
-      allow update: if isValidCustomer(incoming()) && isValidId(customerId) && isAdminEmail() &&
+      allow update: if isValidCustomer(incoming()) && isValidId(customerId) && isAdmin() &&
                        incoming().ownerId == existing().ownerId &&
                        incoming().branchId == existing().branchId &&
                        incoming().createdAt == existing().createdAt &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'address', 'area', 'customerType', 'outstandingBalanceInr', 'emptyCansHeld', 'monthlyBilling', 'active', 'updatedAt']);
-      allow delete: if isValidId(customerId) && isAdminEmail();
+      allow delete: if isValidId(customerId) && isAdmin();
     }
 
     match /orders/{orderId} {
-      allow get: if isValidId(orderId) && isSignedIn() && (isAdminEmail() || existing().ownerId == request.auth.uid);
-      allow list: if isSignedIn() && (isAdminEmail() || resource.data.ownerId == request.auth.uid);
-      allow create: if isValidId(orderId) && isAdminEmail() &&
+      allow get: if isValidId(orderId) && isSignedIn() && (isAdmin() || existing().ownerId == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || resource.data.ownerId == request.auth.uid);
+      allow create: if isValidId(orderId) && isAdmin() &&
                        isValidOrder(incoming()) &&
                        incoming().ownerId == request.auth.uid &&
+                       incoming().totalAmountInr >= (incoming().quantity * incoming().unitPriceInr) - 0.01 &&
+                       incoming().totalAmountInr <= (incoming().quantity * incoming().unitPriceInr) + 0.01 &&
                        incoming().keys().hasAll(['ownerId', 'branchId', 'orderNumber', 'customerId', 'customerName', 'productId', 'productNameHi', 'quantity', 'unitPriceInr', 'totalAmountInr', 'paymentMode', 'paymentStatus', 'status', 'emptyCansReturned', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['ownerId', 'branchId', 'orderNumber', 'customerId', 'customerName', 'productId', 'productNameHi', 'quantity', 'unitPriceInr', 'totalAmountInr', 'paymentMode', 'paymentStatus', 'status', 'deliveryNote', 'assignedStaffName', 'assignedStaffId', 'proofNote', 'emptyCansReturned', 'createdAt', 'updatedAt']) &&
                        existsAfter(/databases/$(database)/documents/branches/$(incoming().branchId)) &&
                        existsAfter(/databases/$(database)/documents/customers/$(incoming().customerId)) &&
                        existsAfter(/databases/$(database)/documents/products/$(incoming().productId));
-      allow update: if isValidOrder(incoming()) && isValidId(orderId) && isAdminEmail() &&
+      allow update: if isValidOrder(incoming()) && isValidId(orderId) && isAdmin() &&
                        incoming().ownerId == existing().ownerId &&
                        incoming().branchId == existing().branchId &&
                        incoming().orderNumber == existing().orderNumber &&
                        incoming().createdAt == existing().createdAt &&
+                       incoming().totalAmountInr >= (incoming().quantity * incoming().unitPriceInr) - 0.01 &&
+                       incoming().totalAmountInr <= (incoming().quantity * incoming().unitPriceInr) + 0.01 &&
+                       (existing().status != 'DELIVERED' ||
+                        (incoming().status == 'DELIVERED' &&
+                         incoming().quantity == existing().quantity &&
+                         incoming().unitPriceInr == existing().unitPriceInr &&
+                         incoming().totalAmountInr == existing().totalAmountInr &&
+                         incoming().emptyCansReturned == existing().emptyCansReturned)) &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['quantity', 'unitPriceInr', 'totalAmountInr', 'paymentMode', 'paymentStatus', 'status', 'deliveryNote', 'assignedStaffName', 'assignedStaffId', 'proofNote', 'emptyCansReturned', 'updatedAt']);
-      allow delete: if isValidId(orderId) && isAdminEmail();
+      allow delete: if isValidId(orderId) && isAdmin();
     }
 
     match /inventory/{itemId} {
-      allow get: if isValidId(itemId) && isSignedIn() && (isAdminEmail() || existing().ownerId == request.auth.uid);
-      allow list: if isSignedIn() && (isAdminEmail() || resource.data.ownerId == request.auth.uid);
-      allow create: if isValidId(itemId) && isAdminEmail() &&
+      allow get: if isValidId(itemId) && isSignedIn() && (isAdmin() || existing().ownerId == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || resource.data.ownerId == request.auth.uid);
+      allow create: if isValidId(itemId) && isAdmin() &&
                        isValidInventoryItem(incoming()) &&
                        incoming().ownerId == request.auth.uid &&
                        incoming().keys().hasAll(['ownerId', 'branchId', 'name', 'nameHi', 'itemType', 'unit', 'quantity', 'lowStockThreshold', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['ownerId', 'branchId', 'name', 'nameHi', 'itemType', 'unit', 'quantity', 'lowStockThreshold', 'createdAt', 'updatedAt']) &&
                        existsAfter(/databases/$(database)/documents/branches/$(incoming().branchId));
-      allow update: if isValidInventoryItem(incoming()) && isValidId(itemId) && isAdminEmail() &&
+      allow update: if isValidInventoryItem(incoming()) && isValidId(itemId) && isAdmin() &&
                        incoming().ownerId == existing().ownerId &&
                        incoming().branchId == existing().branchId &&
                        incoming().createdAt == existing().createdAt &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'nameHi', 'itemType', 'unit', 'quantity', 'lowStockThreshold', 'updatedAt']);
-      allow delete: if isValidId(itemId) && isAdminEmail();
+      allow delete: if isValidId(itemId) && isAdmin();
     }
 
     // Delivery Staff Roster (salted SHA-256 4-digit PIN)
     match /delivery_staff/{staffId} {
-      allow get: if isValidId(staffId) && isSignedIn() && (isAdminEmail() || existing().ownerId == request.auth.uid);
-      allow list: if isSignedIn() && (isAdminEmail() || resource.data.ownerId == request.auth.uid);
-      allow create: if isValidId(staffId) && isAdminEmail() &&
+      allow get: if isValidId(staffId) && isSignedIn() && (isAdmin() || existing().ownerId == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || resource.data.ownerId == request.auth.uid);
+      allow create: if isValidId(staffId) && isAdmin() &&
                        isValidDeliveryStaff(incoming()) &&
                        incoming().ownerId == request.auth.uid &&
                        incoming().keys().hasAll(['ownerId', 'branchId', 'name', 'phone', 'vehicleNumber', 'pinHash', 'pinSalt', 'active', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['ownerId', 'branchId', 'name', 'phone', 'vehicleNumber', 'pinHash', 'pinSalt', 'active', 'createdAt', 'updatedAt']) &&
                        existsAfter(/databases/$(database)/documents/branches/$(incoming().branchId));
-      allow update: if isValidDeliveryStaff(incoming()) && isValidId(staffId) && isAdminEmail() &&
+      allow update: if isValidDeliveryStaff(incoming()) && isValidId(staffId) && isAdmin() &&
                        incoming().ownerId == existing().ownerId &&
                        incoming().branchId == existing().branchId &&
                        incoming().createdAt == existing().createdAt &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'vehicleNumber', 'pinHash', 'pinSalt', 'active', 'updatedAt']);
-      allow delete: if isValidId(staffId) && isAdminEmail();
+      allow delete: if isValidId(staffId) && isAdmin();
     }
 
     // Plant Daily Production & Wastage Logs (IMMUTABLE)
     match /production_logs/{logId} {
-      allow get: if isValidId(logId) && isSignedIn() && (isAdminEmail() || existing().ownerId == request.auth.uid);
-      allow list: if isSignedIn() && (isAdminEmail() || resource.data.ownerId == request.auth.uid);
-      allow create: if isValidId(logId) && isAdminEmail() &&
+      allow get: if isValidId(logId) && isSignedIn() && (isAdmin() || existing().ownerId == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || resource.data.ownerId == request.auth.uid);
+      allow create: if isValidId(logId) && isAdmin() &&
                        isValidProductionLog(incoming()) &&
                        incoming().ownerId == request.auth.uid &&
                        incoming().keys().hasAll(['ownerId', 'branchId', 'productId', 'productNameHi', 'producedQty', 'wastageQty', 'batchCode', 'createdAt']) &&
@@ -380,13 +392,14 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // Financial Ledger (STRICTLY IMMUTABLE)
+    // Financial Ledger (STRICTLY IMMUTABLE & IDEMPOTENT KEY == DOC ID)
     match /transactions/{txnId} {
-      allow get: if isValidId(txnId) && isSignedIn() && (isAdminEmail() || existing().ownerId == request.auth.uid);
-      allow list: if isSignedIn() && (isAdminEmail() || resource.data.ownerId == request.auth.uid);
-      allow create: if isValidId(txnId) && isAdminEmail() &&
+      allow get: if isValidId(txnId) && isSignedIn() && (isAdmin() || existing().ownerId == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || resource.data.ownerId == request.auth.uid);
+      allow create: if isValidId(txnId) && isAdmin() &&
                        isValidTransaction(incoming()) &&
                        incoming().ownerId == request.auth.uid &&
+                       incoming().idempotencyKey == txnId &&
                        incoming().keys().hasAll(['ownerId', 'branchId', 'txnType', 'amountInr', 'paymentMode', 'referenceId', 'idempotencyKey', 'description', 'createdAt']) &&
                        incoming().keys().hasOnly(['ownerId', 'branchId', 'txnType', 'amountInr', 'paymentMode', 'referenceId', 'idempotencyKey', 'description', 'createdAt']) &&
                        existsAfter(/databases/$(database)/documents/branches/$(incoming().branchId));
@@ -395,9 +408,9 @@ service cloud.firestore {
 
     // Security & Operations Audit Logs (STRICTLY IMMUTABLE)
     match /audit_logs/{logId} {
-      allow get: if isValidId(logId) && isSignedIn() && (isAdminEmail() || existing().actorUid == request.auth.uid);
-      allow list: if isSignedIn() && (isAdminEmail() || resource.data.actorUid == request.auth.uid);
-      allow create: if isValidId(logId) && isAdminEmail() &&
+      allow get: if isValidId(logId) && isSignedIn() && (isAdmin() || existing().actorUid == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || resource.data.actorUid == request.auth.uid);
+      allow create: if isValidId(logId) && isAdmin() &&
                        isValidAuditLog(incoming()) &&
                        incoming().actorUid == request.auth.uid &&
                        incoming().keys().hasAll(['actorUid', 'actorEmail', 'branchId', 'action', 'targetCollection', 'targetId', 'summary', 'createdAt']) &&
@@ -419,18 +432,18 @@ service cloud.firestore {
 
     // Per-User Isolated Customer Water Order Requests
     match /customer_requests/{userId}/items/{reqId} {
-      allow get: if isValidId(userId) && isValidId(reqId) && (isOwner(userId) || isAdminEmail());
-      allow list: if isValidId(userId) && (isOwner(userId) || isAdminEmail());
+      allow get: if isValidId(userId) && isValidId(reqId) && (isOwner(userId) || isAdmin());
+      allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
       allow create: if isValidId(userId) && isValidId(reqId) && isOwner(userId) &&
                        isValidCustomerRequest(incoming()) &&
                        incoming().status == 'REQUESTED' &&
                        incoming().keys().hasAll(['customerName', 'phone', 'productNameHi', 'quantity', 'address', 'paymentPreference', 'status', 'createdAt']) &&
                        incoming().keys().hasOnly(['customerName', 'phone', 'productNameHi', 'quantity', 'address', 'paymentPreference', 'status', 'createdAt']);
       allow update: if isValidCustomerRequest(incoming()) && isValidId(userId) && isValidId(reqId) &&
-                       (isOwner(userId) || isAdminEmail()) &&
                        incoming().createdAt == existing().createdAt &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['status']);
-      allow delete: if isValidId(userId) && isValidId(reqId) && (isOwner(userId) || isAdminEmail());
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status']) &&
+                       (isAdmin() || (isOwner(userId) && incoming().status == 'CANCELLED'));
+      allow delete: if isValidId(userId) && isValidId(reqId) && (isOwner(userId) || isAdmin());
     }
   }
 }

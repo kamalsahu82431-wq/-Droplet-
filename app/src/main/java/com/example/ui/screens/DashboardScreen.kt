@@ -30,11 +30,13 @@ import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Factory
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LocalShipping
@@ -42,6 +44,7 @@ import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material.icons.rounded.WaterDrop
@@ -54,6 +57,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -67,6 +71,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -81,9 +86,14 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import com.example.data.repository.DropletRepository
 import com.example.util.NotificationHelper
+import kotlinx.coroutines.launch
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.model.AuditLog
@@ -107,8 +117,11 @@ import com.example.viewmodel.ErpViewModel
 fun DashboardScreen(
     viewModel: ErpViewModel,
     isDarkMode: Boolean,
+    languageCode: String,
     isWideLayout: Boolean,
     onToggleTheme: () -> Unit,
+    onToggleLanguage: () -> Unit,
+    onChangeAdminPasscode: suspend (String, String) -> Result<Unit>,
     onLockAdmin: () -> Unit,
     onSignOut: () -> Unit,
     onNavigateToProducts: () -> Unit,
@@ -119,6 +132,8 @@ fun DashboardScreen(
     onNavigateToAi: () -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val isEn = languageCode == "en"
     val branchesState by viewModel.branchesState.collectAsStateWithLifecycle()
     val productsState by viewModel.productsState.collectAsStateWithLifecycle()
     val customersState by viewModel.customersState.collectAsStateWithLifecycle()
@@ -130,6 +145,7 @@ fun DashboardScreen(
     var showExpenseDialog by remember { mutableStateOf(false) }
     var showAddBranchDialog by remember { mutableStateOf(false) }
     var showAlertsSheet by remember { mutableStateOf(false) }
+    var showSettingsDialog by remember { mutableStateOf(false) }
 
     val branches = (branchesState as? UiState.Success)?.data.orEmpty()
     val products = (productsState as? UiState.Success)?.data.orEmpty()
@@ -238,6 +254,16 @@ fun DashboardScreen(
                     )
                 }
                 IconButton(
+                    onClick = { showSettingsDialog = true },
+                    modifier = Modifier.testTag("dashboard_settings_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Settings,
+                        contentDescription = if (isEn) "Super Admin Settings & Backup" else "सुपर एडमिन सेटिंग्स व बैकअप",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(
                     onClick = onToggleTheme,
                     modifier = Modifier.testTag("dashboard_theme_toggle")
                 ) {
@@ -253,7 +279,7 @@ fun DashboardScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Lock,
-                        contentDescription = "एडमिन लॉक / रोल बदलें",
+                        contentDescription = if (isEn) "Lock Admin / Switch Role" else "एडमिन लॉक / रोल बदलें",
                         tint = MaterialTheme.colorScheme.primary
                     )
                 }
@@ -336,7 +362,7 @@ fun DashboardScreen(
                         }
                         Column {
                             Text(
-                                text = "आज का अनुमानित शुद्ध लाभ (बिक्री − खर्च)",
+                                text = if (isEn) "Estimated Net Profit Today (Sales − Expenses)" else "आज का अनुमानित शुद्ध लाभ (बिक्री − खर्च)",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = Color.White.copy(alpha = 0.88f)
                             )
@@ -506,7 +532,7 @@ fun DashboardScreen(
         // Quick Actions
         item {
             Text(
-                text = "त्वरित कार्रवाई",
+                text = if (isEn) "Quick Actions" else "त्वरित कार्रवाई",
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onBackground
             )
@@ -517,19 +543,19 @@ fun DashboardScreen(
             ) {
                 QuickActionTile(
                     icon = Icons.Rounded.WaterDrop,
-                    label = "उत्पाद सूची",
+                    label = if (isEn) "Products" else "उत्पाद सूची",
                     onClick = onNavigateToProducts,
                     modifier = Modifier.weight(1f).testTag("qa_products")
                 )
                 QuickActionTile(
                     icon = Icons.Rounded.Payments,
-                    label = "खर्च दर्ज",
+                    label = if (isEn) "Add Expense" else "खर्च दर्ज",
                     onClick = { showExpenseDialog = true },
                     modifier = Modifier.weight(1f).testTag("qa_expense")
                 )
                 QuickActionTile(
                     icon = Icons.Rounded.AutoAwesome,
-                    label = "AI प्रबंधक",
+                    label = if (isEn) "AI Manager" else "AI प्रबंधक",
                     onClick = onNavigateToAi,
                     modifier = Modifier.weight(1f).testTag("qa_ai")
                 )
@@ -709,11 +735,224 @@ fun DashboardScreen(
                 ) {
                     Icon(Icons.Rounded.NotificationsActive, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("फोन नोटिफिकेशन भेजें")
+                    Text(if (isEn) "Send Phone Alert" else "फोन नोटिफिकेशन भेजें")
                 }
             }
         }
     }
+
+    if (showSettingsDialog) {
+        SuperAdminSettingsDialog(
+            languageCode = languageCode,
+            adminEmail = viewModel.userEmail,
+            onDismiss = { showSettingsDialog = false },
+            onToggleLanguage = onToggleLanguage,
+            onChangeAdminPasscode = { oldPass, newPass, onResult ->
+                scope.launch {
+                    val res = onChangeAdminPasscode(oldPass, newPass)
+                    onResult(res)
+                }
+            },
+            onExportBackup = {
+                viewModel.exportBackupJson(context).onSuccess {
+                    Toast.makeText(
+                        context,
+                        if (isEn) "JSON backup ready to share!" else "JSON बैकअप शेयर के लिए तैयार है!",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }.onFailure { err ->
+                    Toast.makeText(
+                        context,
+                        err.message ?: "Backup failed.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun SuperAdminSettingsDialog(
+    languageCode: String,
+    adminEmail: String,
+    onDismiss: () -> Unit,
+    onToggleLanguage: () -> Unit,
+    onChangeAdminPasscode: (oldPass: String, newPass: String, onResult: (Result<Unit>) -> Unit) -> Unit,
+    onExportBackup: () -> Unit
+) {
+    val isEn = languageCode == "en"
+    var oldPass by remember { mutableStateOf("") }
+    var newPass by remember { mutableStateOf("") }
+    var confirmPass by remember { mutableStateOf("") }
+    var passMsg by remember { mutableStateOf<String?>(null) }
+    var passOk by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Rounded.Settings, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Text(if (isEn) "Super Admin Settings" else "सुपर एडमिन सेटिंग्स")
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        StatusPill(
+                            label = "SUPER ADMIN",
+                            backgroundColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "${DropletRepository.SUPER_ADMIN_NAME} • ${DropletRepository.SUPER_ADMIN_PHONE}",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Text(
+                            text = adminEmail.ifBlank { "Google Verified Account" },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                        )
+                    }
+                }
+
+                // Language Switcher
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(Icons.Rounded.Language, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                        Text(if (isEn) "App Language" else "ऐप भाषा (Language)", style = MaterialTheme.typography.titleSmall)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = !isEn,
+                            onClick = { if (isEn) onToggleLanguage() },
+                            label = { Text("हिंदी") },
+                            modifier = Modifier.testTag("lang_chip_hi")
+                        )
+                        FilterChip(
+                            selected = isEn,
+                            onClick = { if (!isEn) onToggleLanguage() },
+                            label = { Text("English") },
+                            modifier = Modifier.testTag("lang_chip_en")
+                        )
+                    }
+                }
+
+                HorizontalDivider()
+
+                // Change Admin Passcode
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(if (isEn) "Change Admin Passcode" else "एडमिन पासकोड बदलें", style = MaterialTheme.typography.titleSmall)
+                    OutlinedTextField(
+                        value = oldPass,
+                        onValueChange = { oldPass = it; passMsg = null },
+                        label = { Text(if (isEn) "Current Passcode" else "वर्तमान पासकोड") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = newPass,
+                        onValueChange = { newPass = it; passMsg = null },
+                        label = { Text(if (isEn) "New Passcode (min 4 chars)" else "नया पासकोड (कम से कम 4 अक्षर)") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = confirmPass,
+                        onValueChange = { confirmPass = it; passMsg = null },
+                        label = { Text(if (isEn) "Confirm New Passcode" else "नया पासकोड पुनः दर्ज करें") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    passMsg?.let { msg ->
+                        Text(
+                            text = msg,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (passOk) SuccessGreen else MaterialTheme.colorScheme.error
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            if (newPass.trim() != confirmPass.trim()) {
+                                passOk = false
+                                passMsg = if (isEn) "New passcodes do not match." else "दोनों नए पासकोड मेल नहीं खाते।"
+                            } else {
+                                onChangeAdminPasscode(oldPass, newPass) { res ->
+                                    res.fold(
+                                        onSuccess = {
+                                            passOk = true
+                                            passMsg = if (isEn) "Passcode updated securely!" else "पासकोड सुरक्षित रूप से अपडेट हो गया!"
+                                            oldPass = ""
+                                            newPass = ""
+                                            confirmPass = ""
+                                        },
+                                        onFailure = { e ->
+                                            passOk = false
+                                            passMsg = e.message ?: "Error updating passcode."
+                                        }
+                                    )
+                                }
+                            }
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().testTag("settings_change_passcode_btn")
+                    ) {
+                        Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (isEn) "Update Passcode" else "पासकोड अपडेट करें")
+                    }
+                }
+
+                HorizontalDivider()
+
+                // Backup Export
+                Button(
+                    onClick = onExportBackup,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("settings_export_backup_btn")
+                ) {
+                    Icon(Icons.Rounded.Backup, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (isEn) "Export JSON Backup" else "JSON बैकअप निर्यात व शेयर करें")
+                }
+
+                // Firebase Console Checklist
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(
+                            text = if (isEn) "Manual Firebase Console Checklist" else "कंसोल सेटअप चेकलिस्ट (वैकल्पिक क्लाउड)",
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                        Text("• Firebase Storage — cloud product & proof photos", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("• FCM Push — background order & low-stock alerts", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("• Phone OTP Auth — optional customer OTP login", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("• Cloud Functions — monthly auto-billing & payment webhooks", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("• Live Payment Gateway — disabled until admin approval", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(if (isEn) "Close" else "बंद करें") }
+        }
+    )
 }
 
 @Composable

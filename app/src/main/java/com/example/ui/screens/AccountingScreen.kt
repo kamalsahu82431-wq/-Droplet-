@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Security
@@ -276,12 +278,43 @@ fun AccountingScreen(viewModel: ErpViewModel) {
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
                                 text = formatInr(cust.outstandingBalanceInr),
                                 style = MaterialTheme.typography.titleMedium.copy(fontFamily = DisplayFontFamily, fontWeight = FontWeight.Bold),
                                 color = AmberWarning
                             )
+                            IconButton(
+                                onClick = {
+                                    val reminderText = buildString {
+                                        append("💧 *Droplet — सृजन मिनरल वाटर धूमा*\n")
+                                        append("नमस्ते ${cust.name} जी,\n")
+                                        append("आपकी बकाया राशि: ${formatInr(cust.outstandingBalanceInr)}\n")
+                                        if (cust.emptyCansHeld > 0L) {
+                                            append("खाली 20L कैन बाकी: ${cust.emptyCansHeld}\n")
+                                        }
+                                        append("कृपया सुविधा अनुसार भुगतान करें। धन्यवाद!\n\n")
+                                        append("Hello ${cust.name}, your pending balance is ${formatInr(cust.outstandingBalanceInr)}")
+                                        if (cust.emptyCansHeld > 0L) append(" (Empty cans: ${cust.emptyCansHeld})")
+                                        append(". Thank you — Srajan Mineral Water Dhuma.")
+                                    }
+                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_SUBJECT, "Droplet Payment Reminder — ${cust.name}")
+                                        putExtra(Intent.EXTRA_TEXT, reminderText)
+                                    }
+                                    runCatching {
+                                        context.startActivity(Intent.createChooser(shareIntent, "पेमेंट रिमाइंडर भेजें"))
+                                    }
+                                },
+                                modifier = Modifier.testTag("remind_due_${cust.id}")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.NotificationsActive,
+                                    contentDescription = "पेमेंट रिमाइंडर शेयर करें",
+                                    tint = AmberWarning
+                                )
+                            }
                             IconButton(
                                 onClick = {
                                     val custOrders = allOrders.filter { it.customerId == cust.id }

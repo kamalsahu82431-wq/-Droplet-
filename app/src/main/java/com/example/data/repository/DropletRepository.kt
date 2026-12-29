@@ -32,6 +32,8 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.Transaction
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -120,6 +122,42 @@ class DropletRepository(
         }
     }
 
+    suspend fun ensureSuperAdminRecord(uid: String, email: String): Result<Unit> {
+        val docPath = "admins/$uid"
+        return try {
+            val currentUid = requireUserId()
+            check(currentUid == uid) { "Authenticated user mismatch." }
+            val ref = db.collection("admins").document(uid)
+            val snap = ref.get().await()
+            if (!snap.exists()) {
+                ref.set(
+                    mapOf(
+                        "userId" to uid,
+                        "email" to email.trim().take(160),
+                        "displayName" to SUPER_ADMIN_NAME,
+                        "phone" to SUPER_ADMIN_PHONE,
+                        "role" to "SUPER_ADMIN",
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            } else if (snap.getString("phone").isNullOrBlank() || snap.getString("role").isNullOrBlank()) {
+                ref.update(
+                    mapOf(
+                        "displayName" to SUPER_ADMIN_NAME,
+                        "phone" to SUPER_ADMIN_PHONE,
+                        "role" to "SUPER_ADMIN"
+                    )
+                ).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, docPath)
+            Result.failure(e)
+        }
+    }
+
     suspend fun saveUserContact(uid: String, name: String, phone: String, isAdminAccount: Boolean): Result<Unit> {
         val docPath = "users/$uid"
         return try {
@@ -172,60 +210,145 @@ class DropletRepository(
         }
     }
 
-    // --- Real-Time Observers ---
+    // --- Real-Time Observers (Bounded & Role-Gated) ---
 
     fun observeBranches(isAdmin: Boolean): Flow<List<Branch>> = flow {
         val uid = requireUserId()
-        val query = if (isAdmin) db.collection("branches") else db.collection("branches").whereEqualTo("ownerId", uid)
-        emitAll(query.snapshots().map { it.toObjects(Branch::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }.logFirestoreErrors(OperationType.LIST, "branches", uid))
+        if (!isAdmin) {
+            emit(emptyList())
+            return@flow
+        }
+        emitAll(
+            db.collection("branches")
+                .limit(25)
+                .snapshots()
+                .map { it.toObjects(Branch::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
+                .logFirestoreErrors(OperationType.LIST, "branches", uid)
+        )
     }
 
     fun observeProducts(isAdmin: Boolean): Flow<List<Product>> = flow {
         val uid = requireUserId()
-        val query = if (isAdmin) db.collection("products") else db.collection("products").whereEqualTo("ownerId", uid)
-        emitAll(query.snapshots().map { s -> s.toObjects(Product::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE).sortedBy { it.nameHi } }.logFirestoreErrors(OperationType.LIST, "products", uid))
+        val query = if (isAdmin) {
+            db.collection("products").limit(100)
+        } else {
+            db.collection("products").whereEqualTo("active", true).limit(100)
+        }
+        emitAll(
+            query.snapshots()
+                .map { s -> s.toObjects(Product::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE).sortedBy { it.nameHi } }
+                .logFirestoreErrors(OperationType.LIST, "products", uid)
+        )
     }
 
     fun observeCustomers(isAdmin: Boolean): Flow<List<Customer>> = flow {
         val uid = requireUserId()
-        val query = if (isAdmin) db.collection("customers") else db.collection("customers").whereEqualTo("ownerId", uid)
-        emitAll(query.snapshots().map { s -> s.toObjects(Customer::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE).sortedByDescending { it.outstandingBalanceInr } }.logFirestoreErrors(OperationType.LIST, "customers", uid))
+        if (!isAdmin) {
+            emit(emptyList())
+            return@flow
+        }
+        emitAll(
+            db.collection("customers")
+                .orderBy("outstandingBalanceInr", Query.Direction.DESCENDING)
+                .limit(150)
+                .snapshots()
+                .map { s -> s.toObjects(Customer::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
+                .logFirestoreErrors(OperationType.LIST, "customers", uid)
+        )
     }
 
     fun observeOrders(isAdmin: Boolean): Flow<List<Order>> = flow {
         val uid = requireUserId()
-        val query = if (isAdmin) db.collection("orders") else db.collection("orders").whereEqualTo("ownerId", uid)
-        emitAll(query.snapshots().map { s -> s.toObjects(Order::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE).sortedByDescending { it.createdAt?.seconds ?: 0L } }.logFirestoreErrors(OperationType.LIST, "orders", uid))
+        if (!isAdmin) {
+            emit(emptyList())
+            return@flow
+        }
+        emitAll(
+            db.collection("orders")
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(100)
+                .snapshots()
+                .map { s -> s.toObjects(Order::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
+                .logFirestoreErrors(OperationType.LIST, "orders", uid)
+        )
     }
 
     fun observeInventory(isAdmin: Boolean): Flow<List<InventoryItem>> = flow {
         val uid = requireUserId()
-        val query = if (isAdmin) db.collection("inventory") else db.collection("inventory").whereEqualTo("ownerId", uid)
-        emitAll(query.snapshots().map { s -> s.toObjects(InventoryItem::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE).sortedBy { it.nameHi } }.logFirestoreErrors(OperationType.LIST, "inventory", uid))
+        if (!isAdmin) {
+            emit(emptyList())
+            return@flow
+        }
+        emitAll(
+            db.collection("inventory")
+                .limit(100)
+                .snapshots()
+                .map { s -> s.toObjects(InventoryItem::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE).sortedBy { it.nameHi } }
+                .logFirestoreErrors(OperationType.LIST, "inventory", uid)
+        )
     }
 
     fun observeDeliveryStaff(isAdmin: Boolean): Flow<List<DeliveryStaff>> = flow {
         val uid = requireUserId()
-        val query = if (isAdmin) db.collection("delivery_staff") else db.collection("delivery_staff").whereEqualTo("ownerId", uid)
-        emitAll(query.snapshots().map { s -> s.toObjects(DeliveryStaff::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE).sortedBy { it.name } }.logFirestoreErrors(OperationType.LIST, "delivery_staff", uid))
+        if (!isAdmin) {
+            emit(emptyList())
+            return@flow
+        }
+        emitAll(
+            db.collection("delivery_staff")
+                .limit(50)
+                .snapshots()
+                .map { s -> s.toObjects(DeliveryStaff::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE).sortedBy { it.name } }
+                .logFirestoreErrors(OperationType.LIST, "delivery_staff", uid)
+        )
     }
 
     fun observeProductionLogs(isAdmin: Boolean): Flow<List<ProductionLog>> = flow {
         val uid = requireUserId()
-        val query = if (isAdmin) db.collection("production_logs") else db.collection("production_logs").whereEqualTo("ownerId", uid)
-        emitAll(query.snapshots().map { s -> s.toObjects(ProductionLog::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE).sortedByDescending { it.createdAt?.seconds ?: 0L } }.logFirestoreErrors(OperationType.LIST, "production_logs", uid))
+        if (!isAdmin) {
+            emit(emptyList())
+            return@flow
+        }
+        emitAll(
+            db.collection("production_logs")
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(60)
+                .snapshots()
+                .map { s -> s.toObjects(ProductionLog::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
+                .logFirestoreErrors(OperationType.LIST, "production_logs", uid)
+        )
     }
 
     fun observeTransactions(isAdmin: Boolean): Flow<List<FinancialTransaction>> = flow {
         val uid = requireUserId()
-        val query = if (isAdmin) db.collection("transactions") else db.collection("transactions").whereEqualTo("ownerId", uid)
-        emitAll(query.snapshots().map { s -> s.toObjects(FinancialTransaction::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE).sortedByDescending { it.createdAt?.seconds ?: 0L } }.logFirestoreErrors(OperationType.LIST, "transactions", uid))
+        if (!isAdmin) {
+            emit(emptyList())
+            return@flow
+        }
+        emitAll(
+            db.collection("transactions")
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(100)
+                .snapshots()
+                .map { s -> s.toObjects(FinancialTransaction::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
+                .logFirestoreErrors(OperationType.LIST, "transactions", uid)
+        )
     }
 
     fun observeAuditLogs(isAdmin: Boolean): Flow<List<AuditLog>> = flow {
         val uid = requireUserId()
-        val query = if (isAdmin) db.collection("audit_logs") else db.collection("audit_logs").whereEqualTo("actorUid", uid)
-        emitAll(query.snapshots().map { s -> s.toObjects(AuditLog::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE).sortedByDescending { it.createdAt?.seconds ?: 0L }.take(30) }.logFirestoreErrors(OperationType.LIST, "audit_logs", uid))
+        if (!isAdmin) {
+            emit(emptyList())
+            return@flow
+        }
+        emitAll(
+            db.collection("audit_logs")
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(30)
+                .snapshots()
+                .map { s -> s.toObjects(AuditLog::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
+                .logFirestoreErrors(OperationType.LIST, "audit_logs", uid)
+        )
     }
 
     fun observeAiMessages(userId: String): Flow<List<AiMessage>> = flow {
@@ -233,8 +356,10 @@ class DropletRepository(
         check(uid == userId) { "Refusing cross-user AI chat read." }
         emitAll(
             db.collection("ai_chats").document(uid).collection("messages")
+                .orderBy("createdAt", Query.Direction.ASCENDING)
+                .limitToLast(50)
                 .snapshots()
-                .map { s -> s.toObjects(AiMessage::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE).sortedBy { it.createdAt?.toDate()?.time ?: Long.MAX_VALUE } }
+                .map { s -> s.toObjects(AiMessage::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
                 .logFirestoreErrors(OperationType.LIST, "ai_chats/$uid/messages", uid)
         )
     }
@@ -244,8 +369,10 @@ class DropletRepository(
         check(uid == userId) { "Refusing cross-user customer request read." }
         emitAll(
             db.collection("customer_requests").document(uid).collection("items")
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(30)
                 .snapshots()
-                .map { s -> s.toObjects(CustomerRequest::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE).sortedByDescending { it.createdAt?.seconds ?: 0L } }
+                .map { s -> s.toObjects(CustomerRequest::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
                 .logFirestoreErrors(OperationType.LIST, "customer_requests/$uid/items", uid)
         )
     }
@@ -392,23 +519,34 @@ class DropletRepository(
 
     suspend fun collectCustomerDue(customer: Customer, amountInr: Double, paymentMode: String): Result<Unit> =
         runMutation("customers/${customer.id}", OperationType.UPDATE) { uid, email ->
-            require(amountInr > 0.0 && amountInr <= customer.outstandingBalanceInr) { "वसूली राशि ₹1 से ₹${customer.outstandingBalanceInr.toInt()} के बीच हो।" }
+            require(amountInr > 0.0) { "वसूली राशि ₹1 से अधिक होनी चाहिए।" }
             val safeMode = if (paymentMode in setOf("CASH", "UPI", "BANK_TRANSFER")) paymentMode else "CASH"
-            val newDue = (customer.outstandingBalanceInr - amountInr).coerceAtLeast(0.0)
             val txnId = "col-${UUID.randomUUID().toString().take(12)}"
-            val batch = db.batch()
-            batch.update(db.collection("customers").document(customer.id), mapOf("outstandingBalanceInr" to newDue, "updatedAt" to FieldValue.serverTimestamp()))
-            batch.set(
-                db.collection("transactions").document(txnId),
-                mapOf(
-                    "ownerId" to uid, "branchId" to DEFAULT_BRANCH_ID, "txnType" to TxnType.COLLECTION.name,
-                    "amountInr" to amountInr, "paymentMode" to safeMode, "referenceId" to customer.id,
-                    "idempotencyKey" to txnId, "description" to "बकाया वसूली: ${customer.name} ($safeMode)".take(300),
-                    "createdAt" to FieldValue.serverTimestamp()
+            val custRef = db.collection("customers").document(customer.id)
+            val txnRef = db.collection("transactions").document(txnId)
+            val ts = FieldValue.serverTimestamp()
+
+            db.runTransaction { tx ->
+                val snap = tx.get(custRef)
+                check(snap.exists()) { "ग्राहक रिकॉर्ड नहीं मिला।" }
+                val liveDue = snap.getDouble("outstandingBalanceInr") ?: 0.0
+                require(amountInr <= liveDue + 0.01) {
+                    "वसूली राशि वर्तमान बकाया ₹${liveDue.toInt()} से अधिक नहीं हो सकती।"
+                }
+                val newDue = (liveDue - amountInr).coerceAtLeast(0.0)
+                tx.update(custRef, mapOf("outstandingBalanceInr" to newDue, "updatedAt" to ts))
+                tx.set(
+                    txnRef,
+                    mapOf(
+                        "ownerId" to uid, "branchId" to DEFAULT_BRANCH_ID, "txnType" to TxnType.COLLECTION.name,
+                        "amountInr" to amountInr, "paymentMode" to safeMode, "referenceId" to customer.id,
+                        "idempotencyKey" to txnId, "description" to "बकाया वसूली: ${customer.name} ($safeMode)".take(300),
+                        "createdAt" to ts
+                    )
                 )
-            )
-            addAudit(batch, uid, email, "DUE_COLLECTION", "customers", customer.id, "${customer.name} से ₹${amountInr.toInt()} वसूली ($safeMode)")
-            batch.commit().await()
+                addAuditInTx(tx, uid, email, "DUE_COLLECTION", "customers", customer.id, "${customer.name} से ₹${amountInr.toInt()} वसूली ($safeMode)")
+                null
+            }.await()
         }
 
     // --- Delivery Staff (Salted SHA-256 4-digit PIN) ---
@@ -434,6 +572,24 @@ class DropletRepository(
                 )
             )
             addAudit(batch, uid, email, "STAFF_CREATE", "delivery_staff", docRef.id, "डिलीवरी स्टाफ जोड़ा गया: ${name.trim()}")
+            batch.commit().await()
+        }
+
+    suspend fun resetDeliveryStaffPin(staff: DeliveryStaff, newPin: String): Result<Unit> =
+        runMutation("delivery_staff/${staff.id}", OperationType.UPDATE) { uid, email ->
+            require(newPin.length == 4 && newPin.all { it.isDigit() }) { "नया PIN पूरे 4 अंक का होना चाहिए।" }
+            val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+            val hash = derivePinHash(newPin, salt)
+            val batch = db.batch()
+            batch.update(
+                db.collection("delivery_staff").document(staff.id),
+                mapOf(
+                    "pinHash" to Base64.encodeToString(hash, Base64.NO_WRAP),
+                    "pinSalt" to Base64.encodeToString(salt, Base64.NO_WRAP),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            addAudit(batch, uid, email, "STAFF_PIN_RESET", "delivery_staff", staff.id, "${staff.name} का 4-अंक PIN रीसेट किया गया")
             batch.commit().await()
         }
 
@@ -513,80 +669,99 @@ class DropletRepository(
         emptyCansReturned: Long = 0L, proofNote: String = ""
     ): Result<Unit> = runMutation("orders/${order.id}", OperationType.UPDATE) { uid, email ->
         val safeReturned = emptyCansReturned.coerceIn(0L, 10000L)
-        val isFirstDelivery = newStatus == OrderStatus.DELIVERED && order.status != OrderStatus.DELIVERED.name
         val ts = FieldValue.serverTimestamp()
+        val orderRef = db.collection("orders").document(order.id)
 
-        // Pre-fetch product & customer for safe clamped automation on first delivery
-        val prodRef = if (isFirstDelivery && order.productId.isNotBlank()) db.collection("products").document(order.productId) else null
-        val custRef = if (isFirstDelivery && order.customerId.isNotBlank()) db.collection("customers").document(order.customerId) else null
-        val prodSnap = prodRef?.get()?.await()
-        val custSnap = custRef?.get()?.await()
+        db.runTransaction { tx ->
+            val orderSnap = tx.get(orderRef)
+            check(orderSnap.exists()) { "ऑर्डर रिकॉर्ड नहीं मिला।" }
+            val liveStatus = orderSnap.getString("status") ?: order.status
+            val livePayStatus = orderSnap.getString("paymentStatus") ?: order.paymentStatus
+            val livePayMode = orderSnap.getString("paymentMode") ?: order.paymentMode
+            val liveQty = orderSnap.getLong("quantity") ?: order.quantity
+            val liveTotal = orderSnap.getDouble("totalAmountInr") ?: order.totalAmountInr
+            val liveProductId = orderSnap.getString("productId") ?: order.productId
+            val liveCustomerId = orderSnap.getString("customerId") ?: order.customerId
 
-        val batch = db.batch()
-        val updateMap = mutableMapOf<String, Any>(
-            "status" to newStatus.name,
-            "paymentStatus" to if (markPaid) PaymentStatus.PAID.name else order.paymentStatus,
-            "emptyCansReturned" to safeReturned,
-            "updatedAt" to ts
-        )
-        if (proofNote.isNotBlank()) {
-            updateMap["proofNote"] = proofNote.trim().take(200)
-        }
-        batch.update(db.collection("orders").document(order.id), updateMap)
+            val isAlreadyDelivered = liveStatus == OrderStatus.DELIVERED.name
+            val isFirstDelivery = newStatus == OrderStatus.DELIVERED && !isAlreadyDelivered
 
-        val autoNotes = mutableListOf<String>()
+            // Read dependent documents before any writes inside the transaction
+            val prodRef = if (isFirstDelivery && liveProductId.isNotBlank()) db.collection("products").document(liveProductId) else null
+            val custRef = if (isFirstDelivery && liveCustomerId.isNotBlank()) db.collection("customers").document(liveCustomerId) else null
+            val txnKey = "sale-${order.id}"
+            val txnRef = if (markPaid && livePayStatus != PaymentStatus.PAID.name) db.collection("transactions").document(txnKey) else null
 
-        if (isFirstDelivery && prodSnap != null && prodSnap.exists()) {
-            val currentStock = prodSnap.getLong("stockQty") ?: 0L
-            val newStock = (currentStock - order.quantity).coerceIn(0L, 1000000L)
-            batch.update(prodRef, mapOf("stockQty" to newStock, "updatedAt" to ts))
-            autoNotes.add("स्टॉक -${order.quantity}")
+            val prodSnap = prodRef?.let { tx.get(it) }
+            val custSnap = custRef?.let { tx.get(it) }
+            val existingTxnSnap = txnRef?.let { tx.get(it) }
 
-            val isReturnable = prodSnap.getBoolean("returnable") == true
-            if (custSnap != null && custSnap.exists()) {
-                val custUpdates = mutableMapOf<String, Any>("updatedAt" to ts)
-                if (isReturnable) {
-                    val currentCans = custSnap.getLong("emptyCansHeld") ?: 0L
-                    val newCans = (currentCans + order.quantity - safeReturned).coerceIn(0L, 10000L)
-                    custUpdates["emptyCansHeld"] = newCans
-                    autoNotes.add("खाली कैन: $newCans")
-                }
-                if (!markPaid && order.paymentStatus != PaymentStatus.PAID.name) {
-                    val currentDue = custSnap.getDouble("outstandingBalanceInr") ?: 0.0
-                    val newDue = (currentDue + order.totalAmountInr).coerceIn(0.0, 10000000.0)
-                    custUpdates["outstandingBalanceInr"] = newDue
-                    autoNotes.add("बकाया +₹${order.totalAmountInr.toInt()}")
-                }
-                if (custUpdates.size > 1) {
-                    batch.update(custRef, custUpdates)
-                }
-            }
-        }
-
-        if (markPaid && order.paymentStatus != PaymentStatus.PAID.name) {
-            val idempotencyKey = "sale-${order.id}"
-            val ledgerMode = when (PaymentMode.fromRaw(order.paymentMode)) {
-                PaymentMode.UPI -> "UPI"
-                PaymentMode.BANK_TRANSFER -> "BANK_TRANSFER"
-                PaymentMode.CREDIT -> "CREDIT"
-                PaymentMode.COD -> "CASH"
-            }
-            batch.set(
-                db.collection("transactions").document(idempotencyKey),
-                mapOf(
-                    "ownerId" to uid, "branchId" to DEFAULT_BRANCH_ID, "txnType" to TxnType.SALE.name,
-                    "amountInr" to order.totalAmountInr, "paymentMode" to ledgerMode,
-                    "referenceId" to order.id, "idempotencyKey" to idempotencyKey,
-                    "description" to "ऑर्डर ${order.orderNumber} भुगतान (${order.customerName})".take(300),
-                    "createdAt" to ts
-                )
+            val updateMap = mutableMapOf<String, Any>(
+                "paymentStatus" to if (markPaid) PaymentStatus.PAID.name else livePayStatus,
+                "updatedAt" to ts
             )
-            autoNotes.add("भुगतान दर्ज")
-        }
+            if (!isAlreadyDelivered) {
+                updateMap["status"] = newStatus.name
+                updateMap["emptyCansReturned"] = safeReturned
+            }
+            if (proofNote.isNotBlank()) {
+                updateMap["proofNote"] = proofNote.trim().take(200)
+            }
+            tx.update(orderRef, updateMap)
 
-        val suffix = if (autoNotes.isNotEmpty()) " (${autoNotes.joinToString(", ")})" else ""
-        addAudit(batch, uid, email, "ORDER_STATUS", "orders", order.id, "ऑर्डर ${order.orderNumber}: ${newStatus.labelHi}$suffix")
-        batch.commit().await()
+            val autoNotes = mutableListOf<String>()
+
+            if (isFirstDelivery && prodSnap != null && prodSnap.exists()) {
+                val currentStock = prodSnap.getLong("stockQty") ?: 0L
+                val newStock = (currentStock - liveQty).coerceIn(0L, 1000000L)
+                tx.update(prodRef, mapOf("stockQty" to newStock, "updatedAt" to ts))
+                autoNotes.add("स्टॉक -$liveQty")
+
+                val isReturnable = prodSnap.getBoolean("returnable") == true
+                if (custSnap != null && custSnap.exists()) {
+                    val custUpdates = mutableMapOf<String, Any>("updatedAt" to ts)
+                    if (isReturnable) {
+                        val currentCans = custSnap.getLong("emptyCansHeld") ?: 0L
+                        val newCans = (currentCans + liveQty - safeReturned).coerceIn(0L, 10000L)
+                        custUpdates["emptyCansHeld"] = newCans
+                        autoNotes.add("खाली कैन: $newCans")
+                    }
+                    if (!markPaid && livePayStatus != PaymentStatus.PAID.name) {
+                        val currentDue = custSnap.getDouble("outstandingBalanceInr") ?: 0.0
+                        val newDue = (currentDue + liveTotal).coerceIn(0.0, 10000000.0)
+                        custUpdates["outstandingBalanceInr"] = newDue
+                        autoNotes.add("बकाया +₹${liveTotal.toInt()}")
+                    }
+                    if (custUpdates.size > 1) {
+                        tx.update(custRef, custUpdates)
+                    }
+                }
+            }
+
+            if (txnRef != null && existingTxnSnap?.exists() != true) {
+                val ledgerMode = when (PaymentMode.fromRaw(livePayMode)) {
+                    PaymentMode.UPI -> "UPI"
+                    PaymentMode.BANK_TRANSFER -> "BANK_TRANSFER"
+                    PaymentMode.CREDIT -> "CREDIT"
+                    PaymentMode.COD -> "CASH"
+                }
+                tx.set(
+                    txnRef,
+                    mapOf(
+                        "ownerId" to uid, "branchId" to DEFAULT_BRANCH_ID, "txnType" to TxnType.SALE.name,
+                        "amountInr" to liveTotal, "paymentMode" to ledgerMode,
+                        "referenceId" to order.id, "idempotencyKey" to txnKey,
+                        "description" to "ऑर्डर ${order.orderNumber} भुगतान (${order.customerName})".take(300),
+                        "createdAt" to ts
+                    )
+                )
+                autoNotes.add("भुगतान दर्ज")
+            }
+
+            val suffix = if (autoNotes.isNotEmpty()) " (${autoNotes.joinToString(", ")})" else ""
+            addAuditInTx(tx, uid, email, "ORDER_STATUS", "orders", order.id, "ऑर्डर ${order.orderNumber}: ${newStatus.labelHi}$suffix")
+            null
+        }.await()
     }
 
     // --- Plant Production & Inventory ---
@@ -685,6 +860,14 @@ class DropletRepository(
         ).await()
     }
 
+    suspend fun cancelCustomerRequest(userId: String, reqId: String): Result<Unit> =
+        runMutation("customer_requests/$userId/items/$reqId", OperationType.UPDATE) { uid, _ ->
+            check(uid == userId) { "Refusing cross-user request cancellation." }
+            db.collection("customer_requests").document(uid).collection("items").document(reqId)
+                .update(mapOf("status" to "CANCELLED"))
+                .await()
+        }
+
     // --- AI Chat History ---
 
     suspend fun saveAiMessage(userId: String, role: String, text: String): Result<Unit> {
@@ -719,6 +902,21 @@ class DropletRepository(
         )
     }
 
+    private fun addAuditInTx(
+        tx: Transaction,
+        uid: String, email: String, action: String, targetCol: String, targetId: String, summary: String
+    ) {
+        tx.set(
+            db.collection("audit_logs").document(),
+            mapOf(
+                "actorUid" to uid, "actorEmail" to email.take(160), "branchId" to DEFAULT_BRANCH_ID,
+                "action" to action.take(80), "targetCollection" to targetCol.take(64),
+                "targetId" to targetId.take(128), "summary" to summary.take(400),
+                "createdAt" to FieldValue.serverTimestamp()
+            )
+        )
+    }
+
     private suspend fun runMutation(
         path: String, op: OperationType, block: suspend (uid: String, email: String) -> Unit
     ): Result<Unit> = try {
@@ -735,5 +933,7 @@ class DropletRepository(
 
     companion object {
         const val DEFAULT_BRANCH_ID = "dhuma-main"
+        const val SUPER_ADMIN_NAME = "Sarthak Sahu"
+        const val SUPER_ADMIN_PHONE = "7489119850"
     }
 }
