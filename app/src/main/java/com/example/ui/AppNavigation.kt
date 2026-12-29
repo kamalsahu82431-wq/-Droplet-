@@ -32,6 +32,7 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -231,10 +232,20 @@ private fun AuthenticatedPortalHost(
                 onDeliveryUnlocked = { staffId ->
                     scope.launch { portalStore.saveDeliveryBoySession(staffId) }
                 },
-                onSetupAdminPasscode = { passcode -> portalStore.setupAdminPasscode(passcode) },
-                onVerifyAdminPasscode = { passcode -> portalStore.verifyAdminPasscode(passcode) },
+                onSetupAdminPasscode = { passcode ->
+                    if (viewModel.isAdmin) {
+                        portalStore.setupAdminPasscode(passcode)
+                    } else {
+                        Result.failure(SecurityException("एडमिन खाते से लॉग इन करना आवश्यक है।"))
+                    }
+                },
+                onVerifyAdminPasscode = { passcode ->
+                    viewModel.isAdmin && portalStore.verifyAdminPasscode(passcode)
+                },
                 onAdminUnlocked = {
-                    scope.launch { portalStore.setPortalMode(PortalMode.ADMIN) }
+                    if (viewModel.isAdmin) {
+                        scope.launch { portalStore.setPortalMode(PortalMode.ADMIN) }
+                    }
                 },
                 onSignOut = handleSignOut
             )
@@ -259,16 +270,22 @@ private fun AuthenticatedPortalHost(
             )
         }
         PortalMode.ADMIN -> {
-            AdminErpScaffold(
-                viewModel = viewModel,
-                isDarkMode = isDarkMode,
-                languageCode = languageCode,
-                onToggleTheme = onToggleTheme,
-                onToggleLanguage = onToggleLanguage,
-                onChangeAdminPasscode = { oldPass, newPass -> portalStore.changeAdminPasscode(oldPass, newPass) },
-                onLockAdmin = handleLockToChooser,
-                onSignOut = handleSignOut
-            )
+            if (viewModel.isAdmin) {
+                AdminErpScaffold(
+                    viewModel = viewModel,
+                    isDarkMode = isDarkMode,
+                    languageCode = languageCode,
+                    onToggleTheme = onToggleTheme,
+                    onToggleLanguage = onToggleLanguage,
+                    onChangeAdminPasscode = { oldPass, newPass -> portalStore.changeAdminPasscode(oldPass, newPass) },
+                    onLockAdmin = handleLockToChooser,
+                    onSignOut = handleSignOut
+                )
+            } else {
+                LaunchedEffect(uid) {
+                    portalStore.setPortalMode(PortalMode.CHOOSER)
+                }
+            }
         }
     }
 }

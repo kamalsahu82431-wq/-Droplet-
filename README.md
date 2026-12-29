@@ -6,7 +6,7 @@ Native Android app for Srajan Mineral Water Dhuma. The existing Firebase databas
 
 Run `./gradlew testDebugUnitTest assembleDebug` with JDK 17+ and Android SDK platform 36 installed. The debug APK is written to `app/build/outputs/apk/debug/`.
 
-The GitHub Actions workflow runs unit tests, installs the debug app on an Android emulator for instrumentation tests, and uploads the debug APK as an artifact.
+The GitHub Actions workflow cleans the build, runs unit and emulator instrumentation tests, installs the debug APK, verifies its ZIP and SHA-256, and uploads the APK directly with its checksum and a ZIP copy. A successful signed-release workflow also verifies installation and ZIP integrity before uploading the release APK artifact and publishing the APK.
 
 ## Signed releases
 
@@ -22,4 +22,4 @@ The release workflow verifies the APK signature and application ID before creati
 
 Download the APK asset from the GitHub Releases page, open it on an Android device, and allow installation from that download source when Android prompts. The app requires Android 7.0 (API 24) or later.
 
-Firebase sign-in and connected business features require the valid Firebase configuration used to create `GOOGLE_SERVICES_JSON_BASE64`. The debug build displays a configuration notice instead of crashing when that file is unavailable.
+Firebase sign-in and connected business features require the valid Firebase configuration used to create `GOOGLE_SERVICES_JSON_BASE64`. The debug build displays a configuration notice instead of crashing when that file is unavailable. Admin access requires the verified admin Google account and a device-local passcode; the passcode is not provisioned from the repository. Local portal state and passcode hashes are excluded from Android backup and device transfer.
