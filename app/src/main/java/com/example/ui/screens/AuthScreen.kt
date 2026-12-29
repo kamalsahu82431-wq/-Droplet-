@@ -167,7 +167,7 @@ fun AuthScreen(
                 )
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    text = "Droplet ERP",
+                    text = stringResource(R.string.app_name),
                     style = MaterialTheme.typography.displayLarge.copy(fontFamily = DisplayFontFamily),
                     color = MaterialTheme.colorScheme.primary,
                     textAlign = TextAlign.Center

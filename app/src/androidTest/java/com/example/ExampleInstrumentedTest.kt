@@ -1,5 +1,6 @@
 package com.example
 
+import android.content.Intent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.*
@@ -18,5 +19,16 @@ class ExampleInstrumentedTest {
     // Context of the app under test.
     val appContext = InstrumentationRegistry.getInstrumentation().targetContext
     assertEquals(BuildConfig.APPLICATION_ID, appContext.packageName)
+  }
+
+  @Test
+  fun mainActivityLaunches() {
+    val instrumentation = InstrumentationRegistry.getInstrumentation()
+    val context = instrumentation.targetContext
+    val intent = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    val activity = instrumentation.startActivitySync(intent)
+
+    assertNotNull(activity)
+    instrumentation.runOnMainSync { activity.finish() }
   }
 }

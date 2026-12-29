@@ -175,7 +175,7 @@ fun RolePortalScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = "Droplet ERP",
+                    text = stringResource(R.string.app_name),
                     style = MaterialTheme.typography.headlineLarge.copy(fontFamily = DisplayFontFamily),
                     color = MaterialTheme.colorScheme.primary
                 )

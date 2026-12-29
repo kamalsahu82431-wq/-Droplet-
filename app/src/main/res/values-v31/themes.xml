@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.MyApplication" parent="android:Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowSplashScreenBackground">#0259A0</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/img_droplet_icon</item>
+        <item name="android:windowBackground">@drawable/splash_background</item>
+    </style>
+</resources>

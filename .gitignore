@@ -16,5 +16,7 @@
 local.properties
 .env
 debug.keystore
+my-upload-key.jks
+app/google-services.json
 .android-preview/
 *-debug.log

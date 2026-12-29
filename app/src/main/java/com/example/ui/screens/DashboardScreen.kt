@@ -209,7 +209,7 @@ fun DashboardScreen(
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text(
-                            text = "Droplet ERP",
+                            text = stringResource(R.string.app_name),
                             style = MaterialTheme.typography.titleLarge.copy(
                                 fontFamily = DisplayFontFamily,
                                 fontWeight = FontWeight.Bold

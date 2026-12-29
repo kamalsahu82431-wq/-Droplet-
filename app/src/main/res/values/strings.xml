@@ -1,5 +1,6 @@
 <resources>
-    <string name="app_name">Droplet ERP</string>
+    <string name="app_name">DROPLET AI SYSTEM</string>
+    <string name="firebase_config_required">Firebase is not configured for this app. Add the correct Firebase configuration before signing in.</string>
     <string name="brand_company">सृजन मिनरल वाटर, धूमा</string>
     <string name="brand_tagline">Refreshing every moment · हर पल ताज़गी</string>
     <string name="nav_dashboard">डैशबोर्ड</string>

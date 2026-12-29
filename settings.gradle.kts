@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Droplet ERP"
+rootProject.name = "DROPLET AI SYSTEM"
 
 include(":app")

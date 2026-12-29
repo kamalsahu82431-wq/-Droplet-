@@ -9,7 +9,6 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
-import com.example.R
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -30,6 +29,15 @@ import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
 const val ADMIN_BOOTSTRAP_EMAIL = "kamalsahu82431@gmail.com"
+
+private fun getWebClientId(context: Context): String? {
+    val resourceId = context.resources.getIdentifier(
+        "default_web_client_id",
+        "string",
+        context.packageName
+    )
+    return if (resourceId == 0) null else context.getString(resourceId).takeIf { it.isNotBlank() }
+}
 
 tailrec fun Context?.findActivity(): Activity? = when (this) {
     is Activity -> this
@@ -60,9 +68,7 @@ fun attemptAutoSignIn(
         onUnauthenticated()
         return
     }
-    val clientId = try {
-        context.getString(R.string.default_web_client_id)
-    } catch (_: Exception) {
+    val clientId = getWebClientId(context) ?: run {
         onUnauthenticated()
         return
     }
@@ -105,9 +111,7 @@ fun onGoogleSignInClicked(
         onAuthError("Activity संदर्भ उपलब्ध नहीं है। कृपया ऐप पुनः खोलें।")
         return
     }
-    val clientId = try {
-        context.getString(R.string.default_web_client_id)
-    } catch (_: Exception) {
+    val clientId = getWebClientId(context) ?: run {
         onAuthError("Google Sign-In कॉन्फ़िगरेशन अनुपस्थित है (default_web_client_id)।")
         return
     }
