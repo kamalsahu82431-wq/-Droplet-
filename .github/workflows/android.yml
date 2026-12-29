@@ -72,6 +72,8 @@ jobs:
 
       - name: Run instrumentation tests on emulator
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 36
           arch: x86_64
