@@ -41,6 +41,23 @@ jobs:
       - name: Run unit tests and assemble debug APK
         run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
 
+      - name: Verify resource staging and APK branding
+        run: |
+          set -euo pipefail
+          STAGED=app/build/generated/stagedMainResources/drawable
+          cmp app/src/main/res/drawable/img_droplet_icon.png "$STAGED/img_droplet_icon_bitmap.png"
+          cmp app/src/main/res/drawable/img_droplet_banner.jpg "$STAGED/img_droplet_banner_photo.jpg"
+          cmp app/src/main/res/drawable/img_droplet_icon.xml "$STAGED/img_droplet_icon.xml"
+          cmp app/src/main/res/drawable/img_droplet_banner.xml "$STAGED/img_droplet_banner.xml"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt -print -quit)"
+          test -x "$AAPT"
+          "$AAPT" dump resources app/build/outputs/apk/debug/app-debug.apk > "$RUNNER_TEMP/apk-resources.txt"
+          for name in drawable/img_droplet_icon drawable/img_droplet_banner \
+            drawable/img_droplet_icon_bitmap drawable/img_droplet_banner_photo \
+            drawable/splash_background mipmap/ic_launcher mipmap/ic_launcher_round; do
+            grep -Fq "$name" "$RUNNER_TEMP/apk-resources.txt"
+          done
+
       - name: Run instrumentation tests on emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:

@@ -8,9 +8,24 @@ plugins {
   alias(libs.plugins.google.services)
 }
 
+val stagedMainResources = layout.buildDirectory.dir("generated/stagedMainResources")
+val stageMainResources = tasks.register<org.gradle.api.tasks.Sync>("stageMainResources") {
+  from("src/main/res") {
+    eachFile {
+      when (path) {
+        "drawable/img_droplet_icon.png" -> path = "drawable/img_droplet_icon_bitmap.png"
+        "drawable/img_droplet_banner.jpg" -> path = "drawable/img_droplet_banner_photo.jpg"
+      }
+    }
+    includeEmptyDirs = false
+  }
+  into(stagedMainResources)
+}
+
 android {
   namespace = "com.example"
   compileSdk { version = release(36) { minorApiLevel = 0 } }
+  sourceSets.getByName("main").res.setSrcDirs(listOf(stagedMainResources))
 
   defaultConfig {
     applicationId = "com.aistudio.droplet.kzmwqa"
@@ -68,6 +83,10 @@ android {
     includeInApk = false
     includeInBundle = true
   }
+}
+
+tasks.named("preBuild").configure {
+  dependsOn(stageMainResources)
 }
 
 // Configure the Secrets Gradle Plugin to use .env and .env.example files
