@@ -173,10 +173,13 @@ jobs:
           "$APKSIGNER" verify --verbose "$APK"
           test "$("$APKANALYZER" manifest application-id "$APK")" = "com.aistudio.droplet.kzmwqa"
           test "$("$APKANALYZER" manifest version-name "$APK")" = "${GITHUB_REF_NAME#v}"
-          keytool -exportcert -keystore my-upload-key.jks -alias upload \
-            -storepass "$ANDROID_STORE_PASSWORD" 2>/dev/null | sha256sum | cut -d' ' -f1 > "$RUNNER_TEMP/keystore-cert.sha256"
-          "$APKSIGNER" verify --print-certs "$APK" | grep -Fq \
-            "Signer #1 certificate SHA-256 digest: $(cat "$RUNNER_TEMP/keystore-cert.sha256")"
+          UPLOAD_CERT_SHA="$(keytool -exportcert -keystore my-upload-key.jks -alias upload \
+            -storepass "$ANDROID_STORE_PASSWORD" 2>/dev/null | sha256sum | cut -d' ' -f1)"
+          SIGNER_INFO="$("$APKSIGNER" verify --print-certs "$APK")"
+          if [[ "$SIGNER_INFO" != *"Signer #1 certificate SHA-256 digest: $UPLOAD_CERT_SHA"* ]]; then
+            echo "::error::Release APK signing certificate does not match the upload alias."
+            exit 1
+          fi
 
       - name: Verify release APK installation on emulator
         uses: reactivecircus/android-emulator-runner@v2
