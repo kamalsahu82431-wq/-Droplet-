@@ -144,20 +144,22 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          if [ -z "$GOOGLE_SERVICES_JSON_BASE64" ] || [ -z "$ANDROID_KEYSTORE_BASE64" ] || \
-             [ -z "$ANDROID_STORE_PASSWORD" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
-            echo "::error::Missing one or more required Firebase/signing Actions secrets."
-            exit 1
-          fi
+          test -n "$GOOGLE_SERVICES_JSON_BASE64" || { echo "::error::Missing required Actions secret: GOOGLE_SERVICES_JSON_BASE64"; exit 1; }
+          test -n "$ANDROID_KEYSTORE_BASE64" || { echo "::error::Missing required Actions secret: ANDROID_KEYSTORE_BASE64"; exit 1; }
+          test -n "$ANDROID_STORE_PASSWORD" || { echo "::error::Missing required Actions secret: ANDROID_STORE_PASSWORD"; exit 1; }
+          test -n "$ANDROID_KEY_PASSWORD" || { echo "::error::Missing required Actions secret: ANDROID_KEY_PASSWORD"; exit 1; }
           printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > my-upload-key.jks
+          jq -e '[.client[]?.client_info.android_client_info.package_name] | index("com.aistudio.droplet.kzmwqa") != null' \
+            app/google-services.json > /dev/null
+          keytool -list -keystore my-upload-key.jks -alias upload -storepass "$ANDROID_STORE_PASSWORD" > /dev/null
 
       - name: Clean, test, and assemble signed release APK
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
           STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew --no-daemon clean testDebugUnitTest assembleRelease
+        run: ./gradlew --no-daemon clean testDebugUnitTest testReleaseUnitTest assembleRelease
 
       - name: Verify signed APK and application ID
         run: |
@@ -170,6 +172,11 @@ jobs:
           test -x "$APKANALYZER"
           "$APKSIGNER" verify --verbose "$APK"
           test "$("$APKANALYZER" manifest application-id "$APK")" = "com.aistudio.droplet.kzmwqa"
+          test "$("$APKANALYZER" manifest version-name "$APK")" = "${GITHUB_REF_NAME#v}"
+          keytool -exportcert -keystore my-upload-key.jks -alias upload \
+            -storepass "$ANDROID_STORE_PASSWORD" 2>/dev/null | sha256sum | cut -d' ' -f1 > "$RUNNER_TEMP/keystore-cert.sha256"
+          "$APKSIGNER" verify --print-certs "$APK" | grep -Fq \
+            "Signer #1 certificate SHA-256 digest: $(cat "$RUNNER_TEMP/keystore-cert.sha256")"
 
       - name: Verify release APK installation on emulator
         uses: reactivecircus/android-emulator-runner@v2
@@ -211,6 +218,11 @@ jobs:
         run: |
           set -euo pipefail
           VERSION="${GITHUB_REF_NAME#v}"
-          gh release create "$GITHUB_REF_NAME" app/build/outputs/apk/release/app-release.apk \
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          gh release create "$GITHUB_REF_NAME" \
+            app/build/outputs/apk/release/app-release.apk \
+            app/build/outputs/apk/release/app-release.apk.sha256 \
             --title "DROPLET AI SYSTEM $VERSION" \
-            --notes "Signed Android APK for DROPLET AI SYSTEM, version $VERSION (version code 1). Install on Android 7.0 or later."
+            --target "$GITHUB_SHA" \
+            --verify-tag \
+            --notes "Signed Android APK for DROPLET AI SYSTEM, version $VERSION (version code 2). Install on Android 7.0 or later."
