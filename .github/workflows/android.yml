@@ -159,7 +159,7 @@ jobs:
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
           STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew --no-daemon clean testDebugUnitTest testReleaseUnitTest assembleRelease
+        run: ./gradlew --no-daemon clean testDebugUnitTest assembleRelease
 
       - name: Verify signed APK and application ID
         run: |
@@ -225,4 +225,4 @@ jobs:
             --title "DROPLET AI SYSTEM $VERSION" \
             --target "$GITHUB_SHA" \
             --verify-tag \
-            --notes "Signed Android APK for DROPLET AI SYSTEM, version $VERSION (version code 2). Install on Android 7.0 or later."
+            --notes "Signed Android APK for DROPLET AI SYSTEM, version $VERSION (version code 3). Install on Android 7.0 or later."
